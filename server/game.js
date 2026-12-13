@@ -12,9 +12,10 @@ function shuffle(arr, rng) {
 }
 
 export class Game {
-  constructor(settings, { rng, onEvent } = {}) {
+  constructor(settings, { rng, onEvent, holdRunout = false } = {}) {
     this.settings = settings;
     this.rng = rng;
+    this.holdRunout = holdRunout;
     this.onEvent = onEvent || (() => {});
     this.seats = []; // { id, name, stack, ... }
     this.dealer = -1;
@@ -40,7 +41,7 @@ export class Game {
     const idx = this.seats.findIndex((p) => p.id === id);
     if (idx < 0) return;
     const p = this.seats[idx];
-    if (this.phase === 'betting' || this.phase === 'sniping') {
+    if (this.phase === 'betting' || this.phase === 'sniping' || this.phase === 'runout') {
       p.sittingOut = true;
       p.leaving = true;
       if (p.inHand && !p.folded) this.forceFold(p);
@@ -221,6 +222,9 @@ export class Game {
       if (this.seats[this.toSnipe] === p || this.activePlayers().length <= 1) this.advanceSnipe();
     } else if (this.phase === 'betting') {
       if (wasTurn || this.activePlayers().length <= 1) this.afterAction();
+    } else if (this.phase === 'runout') {
+      const active = this.activePlayers();
+      if (active.length === 1) this.winUncontested(active[0]);
     }
   }
 
@@ -254,11 +258,24 @@ export class Game {
   }
 
   collectBets() {
+    this.returnUncalled();
     for (const p of this.seats) {
       p.bet = 0;
     }
     this.currentBet = 0;
     this.minRaise = this.settings.bigBlind;
+  }
+
+  returnUncalled() {
+    const [top, second = 0] = this.seats.map((p) => p.committed).sort((x, y) => y - x);
+    const leaders = this.seats.filter((p) => p.committed === top);
+    const p = leaders[0];
+    if (leaders.length !== 1 || !p.inHand || p.folded || top <= second) return;
+    const extra = top - second;
+    p.committed -= extra;
+    p.bet = Math.max(0, p.bet - extra);
+    p.stack += extra;
+    if (p.stack > 0) p.allIn = false;
   }
 
   endStreet() {
@@ -272,9 +289,15 @@ export class Game {
       for (let i = 0; i < n; i++) this.board.push(this.deck.pop());
     };
     if (canAct.length <= 1) {
+      this.runoutFrom = this.board.length;
       while (this.board.length < 5) draw(this.board.length === 0 ? 3 : 1);
       this.street = 'river';
-      this.emit('runout', { board: [...this.board] });
+      this.emit('runout', { board: [...this.board], from: this.runoutFrom });
+      if (this.holdRunout) {
+        this.collectBets();
+        this.phase = 'runout';
+        return;
+      }
       return this.startSniping();
     }
     draw(si === 0 ? 3 : 1);
@@ -288,6 +311,10 @@ export class Game {
     }
     this.toAct = this.nextIdx(this.dealer, (p) => p.inHand && !p.folded && !p.allIn);
     this.turnStarted = Date.now();
+  }
+
+  finishRunout() {
+    if (this.phase === 'runout') this.startSniping();
   }
 
   startSniping() {
@@ -329,7 +356,8 @@ export class Game {
       let amount = 0;
       for (const p of contributors) amount += Math.max(0, Math.min(p.committed, lvl) - prev);
       const eligible = this.seats.filter((p) => p.inHand && !p.folded && p.committed >= lvl);
-      if (amount > 0) pots.push({ amount, eligible });
+      const funders = contributors.filter((p) => p.committed > prev).length;
+      if (amount > 0) pots.push({ amount, eligible, funders });
       prev = lvl;
     }
     // Chips put in above the highest live contribution (folded overbets) go to the last pot.
@@ -337,6 +365,12 @@ export class Game {
     for (const p of contributors) leftover += Math.max(0, p.committed - prev);
     if (leftover && pots.length) pots[pots.length - 1].amount += leftover;
     return pots;
+  }
+
+  potBreakdown() {
+    if (!this.seats.some((p) => p.inHand && p.allIn)) return null;
+    const pots = this.buildPots().filter((p) => p.funders > 1);
+    return pots.length > 1 ? pots.map((p) => p.amount) : null;
   }
 
   potTotal() {
@@ -411,6 +445,7 @@ export class Game {
       board: this.board,
       pot: this.potTotal() - this.seats.reduce((s, p) => s + p.bet, 0),
       potTotal: this.potTotal(),
+      sidePots: this.phase === 'betting' || this.phase === 'sniping' || this.phase === 'runout' ? this.potBreakdown() : null,
       currentBet: this.currentBet,
       dealerId: this.seats[this.dealer]?.id ?? null,
       sbId: this.phase !== 'waiting' ? this.seats[this.sbIdx]?.id : null,
@@ -425,6 +460,7 @@ export class Game {
         return {
           id: p.id,
           name: p.name,
+          avatar: p.avatar ?? null,
           stack: p.stack,
           bet: p.bet,
           committed: p.committed,

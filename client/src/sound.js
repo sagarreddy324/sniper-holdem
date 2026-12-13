@@ -53,7 +53,13 @@ function tone(freq, duration, { type = 'sine', gain = 0.15, delay = 0, slide } =
 const sounds = {
   deal: () => noise(0.08, { freq: 2500, q: 0.7, gain: 0.25 }),
   card: () => { noise(0.06, { freq: 3200, gain: 0.2 }); },
-  chip: () => { tone(2600, 0.08, { gain: 0.08 }); tone(3400, 0.06, { gain: 0.05, delay: 0.03 }); noise(0.04, { freq: 6000, gain: 0.1 }); },
+  chip: () => {
+    tone(2600, 0.08, { gain: 0.08 }); tone(3400, 0.06, { gain: 0.05, delay: 0.03 }); noise(0.04, { freq: 6000, gain: 0.1 });
+    tone(3000, 0.05, { gain: 0.05, delay: 0.42 }); tone(3900, 0.04, { gain: 0.035, delay: 0.45 }); tone(3300, 0.03, { gain: 0.025, delay: 0.55 });
+  },
+  heartbeat: () => { tone(62, 0.14, { gain: 0.5, slide: 40 }); tone(58, 0.16, { gain: 0.38, slide: 38, delay: 0.2 }); },
+  boom: () => { tone(80, 0.9, { type: 'sine', gain: 0.45, slide: 30 }); noise(0.6, { freq: 300, q: 0.4, gain: 0.5, type: 'lowpass' }); },
+  shatter: () => { noise(0.35, { freq: 5200, q: 0.6, gain: 0.35, type: 'highpass' }); [0, 0.05, 0.11, 0.18, 0.26].forEach((d, i) => tone(2800 + i * 700, 0.07, { gain: 0.04, delay: d, type: 'triangle' })); },
   check: () => { noise(0.05, { freq: 400, q: 2, gain: 0.5, type: 'lowpass' }); noise(0.05, { freq: 400, q: 2, gain: 0.4, type: 'lowpass', delay: 0.12 }); },
   fold: () => noise(0.18, { freq: 1200, q: 0.5, gain: 0.15 }),
   turn: () => { tone(880, 0.12, { gain: 0.08 }); tone(1320, 0.18, { gain: 0.08, delay: 0.1 }); },
@@ -64,6 +70,15 @@ const sounds = {
   sniped: () => { tone(300, 0.6, { type: 'sawtooth', gain: 0.07, slide: 80 }); },
   tick: () => tone(1500, 0.03, { gain: 0.04 }),
 };
+
+export function buzz(pattern) {
+  if (muted) return;
+  try {
+    navigator.vibrate?.(pattern);
+  } catch {
+    /* vibration unavailable */
+  }
+}
 
 export function play(name) {
   if (muted) return;

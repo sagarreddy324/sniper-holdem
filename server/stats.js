@@ -104,7 +104,7 @@ export function recordHand(stats, game, results) {
 }
 
 export function statsView(stats, game) {
-  const live = game.phase === 'betting' || game.phase === 'sniping';
+  const live = game.phase === 'betting' || game.phase === 'sniping' || game.phase === 'runout';
   const players = Object.values(stats.players).map((e) => {
     const p = game.player(e.id);
     const seated = p && !p.leaving && !e.left;

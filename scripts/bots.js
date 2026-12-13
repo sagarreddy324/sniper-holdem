@@ -13,7 +13,7 @@ for (let i = 0; i < Number(count); i++) {
   const s = io(url, { transports: ['websocket'] });
   const playerId = `bot${i}${Math.random().toString(36).slice(2, 10)}`;
   let busyKey = null;
-  s.on('connect', () => s.emit('join', { code, playerId, name: NAMES[i % NAMES.length] }, (r) => r.error && console.log('join error', r.error)));
+  s.on('connect', () => s.emit('join', { code, playerId, name: NAMES[i % NAMES.length], avatar: (i * 5 + 1) % 12 }, (r) => r.error && console.log('join error', r.error)));
   s.on('state', ({ you, game, room }) => {
     const me = game.players.find((p) => p.id === you);
     if (room.started && me && me.stack === 0 && room.settings.allowRebuy && game.phase === 'showdown') s.emit('rebuy', {}, () => {});

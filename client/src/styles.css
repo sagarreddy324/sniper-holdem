@@ -586,3 +586,121 @@ input { font-family: inherit; }
 .mode-short .sp-ranks { grid-template-columns: repeat(13, 1fr); margin-bottom: 6px; }
 .mode-short .sp-rank { padding: 7px 0; font-size: 13px; }
 .mode-short .chat-panel { top: 50px; right: 8px; left: auto; width: 300px; height: calc(100vh - 60px); }
+
+/* ---------- Avatars ---------- */
+.avatar.has-art { background: #111; overflow: hidden; }
+.avatar-art { width: 100%; height: 100%; display: block; border-radius: 50%; }
+.avatar-picker { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; padding: 2px; }
+.avatar-picker button { width: 100%; aspect-ratio: 1; height: auto; padding: 0; border-radius: 50%; border: 2px solid transparent; background: none; opacity: 0.65; transition: opacity 0.2s, transform 0.2s, border-color 0.2s; }
+.avatar-picker button.on { border-color: var(--gold); opacity: 1; transform: scale(1.08); box-shadow: 0 0 14px rgba(232,194,106,0.55); }
+.avatar-picker button:hover { opacity: 1; }
+
+/* ---------- 3D table ---------- */
+.stage { perspective: 1900px; perspective-origin: 50% 35%; }
+.stage-3d { position: absolute; inset: 0; transform-origin: 50% 58%; transform: rotateX(calc(var(--tilt, 15deg) + var(--rx, 0deg))) rotateY(var(--ry, 0deg)); transition: transform 0.25s ease-out; }
+.mode-portrait .stage-3d { --tilt: 8deg; }
+.mode-short .stage-3d { --tilt: 10deg; }
+.stage-box { transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.table-edge {
+  position: absolute; left: 60px; right: 60px; top: 74px; bottom: 34px; border-radius: 300px;
+  background: linear-gradient(180deg, #2a1406, #140802 70%, #0a0401); box-shadow: 0 0 0 3px #0d0602;
+}
+.mode-portrait .table-edge { left: 34px; right: 34px; top: 52px; bottom: 22px; border-radius: 240px; }
+.board .card-front { box-shadow: 0 1px 0 #d9d4c6, 0 2px 0 #bdb7a8, 0 3px 0 #a19b8c, 0 6px 10px rgba(0,0,0,0.5); }
+.chip { box-shadow: 0 2px 0 rgba(0,0,0,0.35), 0 3px 4px rgba(0,0,0,0.35); }
+
+/* ---------- Light cone ---------- */
+@property --sx { syntax: '<length>'; inherits: false; initial-value: 540px; }
+@property --sy { syntax: '<length>'; inherits: false; initial-value: 280px; }
+.light-dim {
+  position: absolute; left: 60px; right: 60px; top: 60px; bottom: 50px; border-radius: 300px; pointer-events: none; z-index: 4; opacity: 0;
+  background:
+    radial-gradient(ellipse 170px 130px at var(--sx) var(--sy), rgba(255, 238, 196, 0.2), rgba(255, 238, 196, 0) 100%),
+    radial-gradient(circle 380px at var(--sx) var(--sy), rgba(0,0,0,0) 30%, rgba(0,0,0,0.34) 100%);
+  transition: --sx 0.6s cubic-bezier(0.3, 0.9, 0.3, 1), --sy 0.6s cubic-bezier(0.3, 0.9, 0.3, 1), opacity 0.5s;
+}
+.light-dim.on { opacity: 1; }
+.mode-portrait .light-dim { left: 34px; right: 34px; top: 40px; bottom: 34px; border-radius: 240px; }
+.light-cone {
+  position: absolute; width: 300px; margin-left: -150px; transform-origin: 50% 0; pointer-events: none; z-index: 4; mix-blend-mode: screen;
+  clip-path: polygon(47% 0, 53% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, rgba(255, 240, 205, 0) 0%, rgba(255, 240, 205, 0.06) 55%, rgba(255, 240, 205, 0.16) 100%);
+  -webkit-mask-image: linear-gradient(180deg, #000 80%, transparent 100%); mask-image: linear-gradient(180deg, #000 80%, transparent 100%);
+}
+
+/* ---------- Lasers ---------- */
+.laser { position: absolute; inset: 0; pointer-events: none; z-index: 24; }
+.laser-beam { position: absolute; left: 0; top: 0; overflow: visible; }
+.laser-beam line { stroke: rgba(255, 50, 70, 0.32); stroke-width: 1.5; filter: drop-shadow(0 0 3px rgba(255, 40, 60, 0.9)); }
+.laser-dot {
+  position: absolute; left: -7px; top: -7px; width: 14px; height: 14px; border-radius: 50%;
+  background: radial-gradient(circle, #fff 0 18%, #ff2d45 40%, rgba(255, 45, 69, 0) 72%);
+  box-shadow: 0 0 12px 4px rgba(255, 40, 60, 0.75), 0 0 0 2px hsl(var(--h) 80% 60% / 0.7);
+  animation: laser-pulse 0.9s ease-in-out infinite alternate;
+}
+@keyframes laser-pulse { to { box-shadow: 0 0 20px 7px rgba(255, 40, 60, 0.9), 0 0 0 2px hsl(var(--h) 80% 60% / 0.7); } }
+
+/* ---------- Shattered reveal ---------- */
+.shatter { position: absolute; inset: -6px; pointer-events: none; z-index: 8; }
+.shatter-flash { position: absolute; inset: -30px; border-radius: 50%; background: radial-gradient(circle, rgba(255,255,255,0.95) 0%, rgba(255, 60, 80, 0.8) 30%, rgba(255, 30, 50, 0) 70%); }
+.shatter-cracks { position: absolute; inset: 0; width: 100%; height: 100%; filter: drop-shadow(0 0 2px rgba(0,0,0,0.9)); }
+.bullet-hole {
+  position: absolute; left: 50%; top: 50%; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%;
+  background: radial-gradient(circle, #000 0 38%, #2a1a1a 50%, rgba(255,255,255,0.7) 58%, rgba(255,255,255,0) 72%);
+}
+.opp-cards .bullet-hole { width: 11px; height: 11px; margin: -5.5px 0 0 -5.5px; }
+.shard { position: absolute; left: 50%; top: 50%; background: linear-gradient(135deg, rgba(255,255,255,0.95), rgba(200,220,255,0.5)); clip-path: polygon(50% 0, 100% 70%, 20% 100%); }
+.cards-hit .card { animation: hit-shake 0.4s 0.35s ease-out both; }
+.cards-hit .card-front { filter: saturate(0.4) brightness(0.75); transition: filter 0.3s 0.4s; }
+@keyframes hit-shake { 0% { translate: 0 0; } 20% { translate: -6px 2px; } 40% { translate: 5px -2px; } 60% { translate: -3px 1px; } 80% { translate: 2px 0; } 100% { translate: 0 0; } }
+
+/* ---------- Kill feed ---------- */
+.kill-feed { position: fixed; left: 12px; top: 62px; z-index: 45; display: flex; flex-direction: column; gap: 5px; pointer-events: none; max-width: calc(100vw - 80px); }
+.kf-row {
+  display: flex; align-items: center; gap: 7px; padding: 5px 10px; border-radius: 8px; font-size: 13px; white-space: nowrap;
+  background: linear-gradient(90deg, rgba(40, 4, 10, 0.9), rgba(10, 4, 6, 0.75)); border-left: 3px solid var(--red); box-shadow: 0 4px 14px rgba(0,0,0,0.5);
+}
+.kf-row span { color: #c9b3b6; font-size: 12px; }
+.kf-row i { color: #ffb3bc; }
+.kf-icon { width: 16px; height: 16px; color: var(--red); flex: none; }
+
+/* ---------- Scope view ---------- */
+.scope-view { position: fixed; inset: 0; z-index: 56; pointer-events: none; }
+.scope-lens {
+  position: absolute; width: min(64vmin, 500px); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%;
+  box-shadow: 0 0 0 200vmax rgba(0, 0, 0, 0.74), inset 0 0 50px 16px rgba(0, 0, 0, 0.8);
+  animation: scope-sway 7s ease-in-out infinite;
+}
+.scope-lens::after { content: ''; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle at 35% 30%, rgba(160, 220, 255, 0.08), transparent 45%); }
+.scope-reticle { width: 100%; height: 100%; display: block; }
+@keyframes scope-sway { 0%, 100% { transform: translate(0, 0); } 25% { transform: translate(10px, -6px); } 50% { transform: translate(-6px, 8px); } 75% { transform: translate(-10px, -4px); } }
+.stage-wrap.scoped .stage-box { transform: scale(1.08); }
+
+/* ---------- All-in drama ---------- */
+.drama-vignette { position: fixed; inset: 0; pointer-events: none; z-index: 26; background: radial-gradient(ellipse at 50% 45%, transparent 35%, rgba(60, 0, 8, 0.6) 100%); animation: heartbeat-v 0.85s ease-in-out infinite; }
+@keyframes heartbeat-v { 0%, 100% { opacity: 0.55; } 15% { opacity: 1; } 30% { opacity: 0.7; } 45% { opacity: 0.95; } }
+.card-slow .card-front { box-shadow: 0 0 0 2px var(--gold), 0 0 30px rgba(232, 194, 106, 0.7); }
+
+/* ---------- Pot slide + confetti ---------- */
+.sparkle { position: absolute; margin: -6px 0 0 -6px; border-radius: 50%; z-index: 8; pointer-events: none; background: radial-gradient(circle, #fff 0 20%, #ffd76a 45%, rgba(255, 200, 80, 0) 70%); }
+.confetti { position: absolute; z-index: 30; pointer-events: none; }
+.confetto { position: absolute; width: 8px; height: 13px; border-radius: 2px; }
+.confetto.c0 { background: var(--gold); }
+.confetto.c1 { background: #fff3c4; }
+.confetto.c2 { background: var(--red); }
+.confetto.c3 { background: #f0a830; width: 6px; height: 6px; border-radius: 50%; }
+
+@media (prefers-reduced-motion: reduce) {
+  .scope-lens, .drama-vignette, .laser-dot { animation: none; }
+}
+@media (max-width: 600px), (max-height: 500px) {
+  .kill-feed { top: 108px; left: 8px; gap: 3px; }
+  .kf-row { font-size: 11px; padding: 3px 8px; gap: 5px; }
+  .kf-row span { font-size: 10px; }
+}
+.kill-feed { display: flex; }
+@media (max-width: 600px), (max-height: 500px) { .kill-feed { display: none; } }
+.pot-label span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.2); }
+.pot-split { z-index: 7; }
+.pot-split .pot-label { font-size: 12px; white-space: nowrap; }
+.mode-portrait .pot-split .pot-label { font-size: 10px; padding: 3px 7px; letter-spacing: 1px; }

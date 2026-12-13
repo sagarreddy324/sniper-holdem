@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import { SettingsForm } from './SettingsForm.jsx';
 import { Card } from './Card.jsx';
+import { AvatarPicker, defaultAvatar } from './Avatar.jsx';
+import { getPlayerId } from '../socket.js';
 
 const DEFAULTS = { startingStack: 1000, smallBlind: 5, bigBlind: 10, turnTime: 30, sniping: true, allowRebuy: true };
 const HERO = ['As', 'Kh', 'Qd', 'Jc', 'Ts'];
@@ -17,12 +19,17 @@ export function Lobby({ initialCode, onCreate, onJoin, error, connected }) {
       return DEFAULTS;
     }
   });
+  const [avatar, setAvatar] = useState(() => {
+    const v = Number(localStorage.getItem('sh_avatar'));
+    return localStorage.getItem('sh_avatar') !== null && Number.isInteger(v) ? v : defaultAvatar(getPlayerId());
+  });
   const [busy, setBusy] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
     if (!name.trim()) return;
     localStorage.setItem('sh_name', name.trim());
+    localStorage.setItem('sh_avatar', String(avatar));
     setBusy(true);
     if (tab === 'create') {
       localStorage.setItem('sh_settings', JSON.stringify(settings));
@@ -63,6 +70,10 @@ export function Lobby({ initialCode, onCreate, onJoin, error, connected }) {
             Your name
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="e.g. Maverick" />
           </label>
+          <div className="field">
+            Your agent
+            <AvatarPicker value={avatar} onChange={setAvatar} />
+          </div>
           {tab === 'join' ? (
             <label className="field">
               Table code

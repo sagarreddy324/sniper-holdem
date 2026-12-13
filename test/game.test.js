@@ -105,6 +105,81 @@ describe('game flow', () => {
     expect(g.seats[2].stack).toBe(700);
   });
 
+  it('holds an all-in runout before sniping when asked', () => {
+    const g = new Game({ ...settings }, { holdRunout: true });
+    ['p0', 'p1'].forEach((id) => g.addPlayer(id, id, 1000));
+    g.startHand();
+    g.act(g.seats[g.toAct].id, { type: 'allin' });
+    g.act(g.seats[g.toAct].id, { type: 'call' });
+    expect(g.phase).toBe('runout');
+    expect(g.board).toHaveLength(5);
+    expect(g.runoutFrom).toBe(0);
+    expect(g.snipe('p0', null).error).toBeTruthy();
+    g.finishRunout();
+    expect(g.phase).toBe('sniping');
+  });
+
+  it('returns an uncalled all-in excess instead of making it a side pot', () => {
+    const g = new Game({ ...settings }, { holdRunout: true });
+    g.addPlayer('big', 'big', 1000);
+    g.addPlayer('short', 'short', 300);
+    g.startHand();
+    const big = g.player('big');
+    const short = g.player('short');
+    if (g.seats[g.toAct] === short) g.act('short', { type: 'call' });
+    g.act('big', { type: 'allin' });
+    g.act('short', { type: 'call' });
+    expect(g.phase).toBe('runout');
+    expect(short.committed).toBe(300);
+    expect(big.committed).toBe(300);
+    expect(big.stack).toBe(700);
+    expect(g.potBreakdown()).toBeNull();
+    g.finishRunout();
+    g.snipe(g.seats[g.toSnipe].id, null);
+    g.snipe(g.seats[g.toSnipe].id, null);
+    expect(g.results.pots).toHaveLength(1);
+    expect(total(g)).toBe(1300);
+  });
+
+  it('shows side pots only when contested', () => {
+    const g = new Game({ ...settings }, {});
+    g.addPlayer('a', 'a', 1000);
+    g.addPlayer('b', 'b', 1000);
+    g.addPlayer('c', 'c', 200);
+    g.startHand();
+    const c = g.player('c');
+    while (g.seats[g.toAct] !== c) g.act(g.seats[g.toAct].id, { type: 'call' });
+    g.act('c', { type: 'allin' });
+    expect(g.potBreakdown()).toBeNull();
+    while (g.phase === 'betting' && g.seats[g.toAct].committed < 200) {
+      const id = g.seats[g.toAct].id;
+      g.act(id, { type: 'raise', amount: 400 }).error && g.act(id, { type: 'call' });
+    }
+    expect(g.potBreakdown()?.length).toBe(2);
+    while (g.phase === 'betting') {
+      const id = g.seats[g.toAct].id;
+      g.act(id, { type: id === 'b' ? 'fold' : 'check' });
+    }
+    expect(g.player('b').folded).toBe(true);
+    expect(g.potBreakdown()).toEqual([600, 400]);
+  });
+
+  it('awards the pot when all-in players leave during a held runout', () => {
+    const g = new Game({ ...settings }, { holdRunout: true });
+    ['p0', 'p1', 'p2'].forEach((id) => g.addPlayer(id, id, 1000));
+    g.startHand();
+    const first = g.seats[g.toAct].id;
+    g.act(first, { type: 'fold' });
+    g.act(g.seats[g.toAct].id, { type: 'allin' });
+    g.act(g.seats[g.toAct].id, { type: 'call' });
+    expect(g.phase).toBe('runout');
+    const [a, b] = g.seats.filter((p) => p.id !== first);
+    g.removePlayer(a.id);
+    expect(g.phase).toBe('showdown');
+    expect(b.stack).toBe(3000 - g.seats.find((p) => p.id === first).stack - a.stack);
+    expect(total(g)).toBe(3000);
+  });
+
   it('conserves chips over many random hands', () => {
     let seed = 42;
     const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

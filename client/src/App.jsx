@@ -1,11 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { socket, emit, getPlayerId } from './socket.js';
-import { play } from './sound.js';
+import { play, buzz } from './sound.js';
 import { Lobby } from './components/Lobby.jsx';
-import { Table } from './components/Table.jsx';
+import { Table, planDrama } from './components/Table.jsx';
 
 const playerId = getPlayerId();
+
+function myAvatar() {
+  const v = localStorage.getItem('sh_avatar');
+  return v === null ? undefined : Number(v);
+}
 
 function codeFromUrl() {
   const q = new URLSearchParams(window.location.search).get('room');
@@ -20,6 +25,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [reactions, setReactions] = useState({});
   const [announce, setAnnounce] = useState(null);
+  const [drama, setDrama] = useState(null);
   const [chatOpen, setChatOpen] = useState(false);
   const [unread, setUnread] = useState(0);
   const roomCode = useRef(codeFromUrl());
@@ -27,6 +33,7 @@ export default function App() {
   const stateRef = useRef(null);
   const lastTurn = useRef(null);
   const chatLen = useRef(0);
+  const dramaRef = useRef(null);
 
   const showToast = useCallback((text) => {
     setToast({ text, key: Date.now() });
@@ -35,7 +42,7 @@ export default function App() {
 
   const join = useCallback(async (code, name) => {
     setError('');
-    const res = await emit('join', { code, playerId, name });
+    const res = await emit('join', { code, playerId, name, avatar: myAvatar() });
     if (res.error) {
       setError(res.error);
       if (res.error === 'Room not found') {
@@ -53,7 +60,7 @@ export default function App() {
 
   const create = useCallback(async (name, settings) => {
     setError('');
-    const res = await emit('create', { playerId, name, settings });
+    const res = await emit('create', { playerId, name, settings, avatar: myAvatar() });
     if (res.error) return setError(res.error);
     roomCode.current = res.code;
     inRoom.current = true;
@@ -72,7 +79,10 @@ export default function App() {
       stateRef.current = s;
       setState(s);
       const myTurn = (s.game.toActId === s.you || s.game.toSnipeId === s.you) ? `${s.game.handNo}-${s.game.phase}-${s.game.street}-${s.game.turnStarted}` : null;
-      if (myTurn && myTurn !== lastTurn.current) play('turn');
+      if (myTurn && myTurn !== lastTurn.current) {
+        play('turn');
+        buzz(40);
+      }
       lastTurn.current = myTurn;
       const len = s.room.chat.length;
       if (len > chatLen.current && chatLen.current > 0) setUnread((u) => u + (len - chatLen.current));
@@ -96,7 +106,8 @@ export default function App() {
           setTimeout(() => play('card'), 120);
           break;
         case 'runout':
-          [0, 1, 2].forEach((i) => setTimeout(() => play('card'), i * 160));
+          dramaRef.current = { key: Date.now(), hand: stateRef.current?.game.handNo, ...planDrama(ev.from ?? stateRef.current?.game.board.length ?? 0) };
+          setDrama(dramaRef.current);
           break;
         case 'snipePhase':
           play('snipePhase');
@@ -104,6 +115,7 @@ export default function App() {
         case 'snipe':
           if (ev.snipe) {
             play('shot');
+            buzz(25);
             setAnnounce({ key: Date.now(), name: `${nameOf(ev.playerId)} snipes`, label: ev.label });
           } else {
             play('pass');
@@ -113,9 +125,12 @@ export default function App() {
           break;
         case 'handEnd': {
           const r = ev.results;
+          setTimeout(() => setAnnounce(null), 1200);
           const me = stateRef.current?.you;
-          if (r.sniped?.includes(me)) setTimeout(() => play('sniped'), 500);
-          if (r.winners?.some((w) => w.playerId === me)) setTimeout(() => play('win'), r.uncontested ? 200 : 1200);
+          const wait = stateRef.current?.game.handNo === dramaRef.current?.hand ? dramaRef.current.len : 0;
+          if (r.sniped?.length) setTimeout(() => play('shatter'), wait + 350);
+          if (r.sniped?.includes(me)) setTimeout(() => { play('sniped'); buzz([90, 60, 180]); }, wait + 500);
+          if (r.winners?.some((w) => w.playerId === me)) setTimeout(() => { play('win'); buzz([30, 40, 30]); }, wait + (r.uncontested ? 200 : 1200));
           break;
         }
         default:
@@ -183,7 +198,7 @@ export default function App() {
   return (
     <>
       {state && inRoom.current ? (
-        <Table state={state} offset={offset} reactions={reactions} announce={announce} actions={actions} chatOpen={chatOpen} setChatOpen={setChatOpen} unread={unread} />
+        <Table state={state} offset={offset} reactions={reactions} announce={announce} drama={drama} actions={actions} chatOpen={chatOpen} setChatOpen={setChatOpen} unread={unread} />
       ) : (
         <Lobby initialCode={roomCode.current} onCreate={create} onJoin={join} error={error} connected={connected} />
       )}
