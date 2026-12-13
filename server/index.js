@@ -20,9 +20,13 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
-const clientIp = (headers, fallback) => String(headers['x-forwarded-for'] || fallback || '').split(',')[0].trim();
-const visitLog = (event, headers, fallbackIp, extra = '') =>
-  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
+// Render sits behind Cloudflare, which overwrites cf-connecting-ip with the real client IP;
+// x-forwarded-for keeps caller-supplied entries, so it's only logged as `fwd` for context.
+const clientIp = (headers, fallback) => String(headers['cf-connecting-ip'] || headers['true-client-ip'] || fallback || '').trim();
+const visitLog = (event, headers, fallbackIp, extra = '') => {
+  const fwd = String(headers['x-forwarded-for'] || '');
+  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${fwd ? ` fwd=${JSON.stringify(fwd.slice(0, 120))}` : ''}${extra} ua=${JSON.stringify(String(headers['user-agent'] || '').slice(0, 160))}`);
+};
 
 app.use((req, _res, next) => {
   if (req.method === 'GET' && req.path !== '/health' && !path.extname(req.path) && !req.path.startsWith('/socket.io')) {
@@ -224,7 +228,7 @@ io.on('connection', (socket) => {
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
     const r = createRoom(playerId, settings);
     attach(r, playerId, cleanName(name), avatar);
-    logSocket('create', ` room=${r.code} name="${me.name}"`);
+    logSocket('create', ` room=${r.code} name=${JSON.stringify(me.name)}`);
     ok(ack, { code: r.code });
     if (process.env.AUTO_BOTS) {
       spawn(process.execPath, [path.join(__dirname, '../scripts/bots.js'), r.code, process.env.AUTO_BOTS, `http://localhost:${PORT}`], { stdio: 'ignore' });
@@ -239,7 +243,7 @@ io.on('connection', (socket) => {
     const isNew = !r.members.has(playerId);
     const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player', avatar);
     if (err) return fail(ack, err);
-    logSocket(isNew ? 'join' : 'rejoin', ` room=${r.code} name="${me.name}" players=${r.members.size}`);
+    logSocket(isNew ? 'join' : 'rejoin', ` room=${r.code} name=${JSON.stringify(me.name)} players=${r.members.size}`);
     ok(ack, { code: r.code });
     update(r);
   });
