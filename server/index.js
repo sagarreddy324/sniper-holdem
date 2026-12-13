@@ -20,11 +20,12 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
-// Render's proxy appends the real client IP, so earlier x-forwarded-for entries are caller-supplied.
-const clientIp = (headers, fallback) => String(headers['x-forwarded-for'] || fallback || '').split(',').pop().trim();
+// Render sits behind Cloudflare, which overwrites cf-connecting-ip with the real client IP;
+// x-forwarded-for keeps caller-supplied entries, so it's only logged as `fwd` for context.
+const clientIp = (headers, fallback) => String(headers['cf-connecting-ip'] || headers['true-client-ip'] || fallback || '').trim();
 const visitLog = (event, headers, fallbackIp, extra = '') => {
   const fwd = String(headers['x-forwarded-for'] || '');
-  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${fwd.includes(',') ? ` fwd="${fwd.slice(0, 120)}"` : ''}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
+  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${fwd ? ` fwd="${fwd.slice(0, 120)}"` : ''}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
 };
 
 app.use((req, _res, next) => {
