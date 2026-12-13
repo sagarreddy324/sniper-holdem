@@ -4,6 +4,8 @@ Free browser Texas Hold'em for friends, with the Sniper twist from The Devil's P
 
 No accounts, play money only. Create a table, share the link, play.
 
+**Play:** https://sniper-holdem-azal.onrender.com
+
 ## Run locally
 
 ```sh
