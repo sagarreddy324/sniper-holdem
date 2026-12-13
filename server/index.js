@@ -66,7 +66,7 @@ function cleanName(n) {
   return name || 'Player';
 }
 
-const AVATAR_COUNT = 12;
+const AVATAR_COUNT = 24;
 const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
 const PHOTO_MAX = 60000;
 

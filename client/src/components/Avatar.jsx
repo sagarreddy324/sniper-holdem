@@ -93,8 +93,12 @@ function Hat({ a }) {
   return null;
 }
 
+export const MEMES = ['Enti?', 'Rage', 'Shook', 'Crying', 'Sorry', 'Shocked', 'Over Action', 'Side Eye', 'LOL', 'Mass', 'Smug', 'Poker Face'];
+
 export function AvatarArt({ id }) {
   if (typeof id === 'string') return <img className="avatar-photo" src={id} alt="" draggable="false" />;
+  const meme = id - AVATARS.length;
+  if (meme >= 0 && meme < MEMES.length) return <img className="avatar-photo" src={`/memes/m${meme}.jpg`} alt="" draggable="false" />;
   const a = AVATARS[id];
   if (!a) return null;
   const skin = SKIN[a.skin];
@@ -206,6 +210,11 @@ export function AvatarPicker({ value, onChange }) {
       </button>
       {AVATARS.map((a, i) => (
         <button key={a.name} type="button" role="radio" aria-checked={value === i} className={value === i ? 'on' : ''} onClick={() => onChange(i)} title={a.name}>
+          <AvatarArt id={i} />
+        </button>
+      ))}
+      {MEMES.map((_, k) => AVATARS.length + k).map((i) => (
+        <button key={i} type="button" role="radio" aria-checked={value === i} className={value === i ? 'on' : ''} onClick={() => onChange(i)} title={MEMES[i - AVATARS.length]}>
           <AvatarArt id={i} />
         </button>
       ))}
