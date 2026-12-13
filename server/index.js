@@ -20,9 +20,12 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
-const clientIp = (headers, fallback) => String(headers['x-forwarded-for'] || fallback || '').split(',')[0].trim();
-const visitLog = (event, headers, fallbackIp, extra = '') =>
-  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
+// Render's proxy appends the real client IP, so earlier x-forwarded-for entries are caller-supplied.
+const clientIp = (headers, fallback) => String(headers['x-forwarded-for'] || fallback || '').split(',').pop().trim();
+const visitLog = (event, headers, fallbackIp, extra = '') => {
+  const fwd = String(headers['x-forwarded-for'] || '');
+  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${fwd.includes(',') ? ` fwd="${fwd.slice(0, 120)}"` : ''}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
+};
 
 app.use((req, _res, next) => {
   if (req.method === 'GET' && req.path !== '/health' && !path.extname(req.path) && !req.path.startsWith('/socket.io')) {
