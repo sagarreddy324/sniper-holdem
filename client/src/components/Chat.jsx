@@ -26,6 +26,11 @@ export function Chat({ chat, onSend, onReact, open, setOpen, unread }) {
               Table chat
               <button onClick={() => setOpen(false)}>✕</button>
             </div>
+            <div className="chat-reacts">
+              {EMOJIS.map((e) => (
+                <button key={e} onClick={() => onReact(e)}>{e}</button>
+              ))}
+            </div>
             <div className="chat-list" ref={listRef}>
               {chat.map((m, i) => (
                 <div key={i} className={`chat-msg ${m.system ? 'system' : ''}`}>

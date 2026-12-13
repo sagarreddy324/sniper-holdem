@@ -27,7 +27,7 @@ function Ring({ frac, urgent }) {
   );
 }
 
-export function Seat({ p, isMe, pos, turnFrac, isDealer, isTurn, isSnipeTurn, phase, winAmount, best, reaction, connected, isHost, side }) {
+export function Seat({ p, isMe, pos, turnFrac, isDealer, isTurn, isSnipeTurn, phase, winAmount, best, reaction, connected, isHost, side, center = { x: 600, y: 330 } }) {
   const hue = hueFor(p.id);
   const initials = p.name.split(' ').map((w) => w[0]).join('').slice(0, 2).toUpperCase();
   const active = isTurn || isSnipeTurn;
@@ -48,7 +48,7 @@ export function Seat({ p, isMe, pos, turnFrac, isDealer, isTurn, isSnipeTurn, ph
                 code={p.hole?.[i]}
                 size={isMe ? 'lg' : 'sm'}
                 delay={i * 0.12}
-                from={{ x: (600 - pos.x) * 0.6, y: (330 - pos.y) * 0.6 }}
+                from={{ x: (center.x - pos.x) * 0.6, y: (center.y - pos.y) * 0.6 }}
                 highlight={phase === 'showdown' && best?.cards?.includes(p.hole?.[i]) && !p.sniped}
                 flipIn={isMe}
               />

@@ -9,10 +9,10 @@ import { SettingsForm } from './SettingsForm.jsx';
 import { Chat } from './Chat.jsx';
 import { isMuted, setMuted } from '../sound.js';
 
-const W = 1200;
-const H = 720;
-const CX = 600;
-const CY = 340;
+const LAYOUTS = {
+  desktop: { W: 1200, H: 720, CX: 600, CY: 340, rx: 520, ry: 290 },
+  portrait: { W: 560, H: 940, CX: 280, CY: 440, rx: 222, ry: 372 },
+};
 
 function useNow(active) {
   const [now, setNow] = useState(Date.now());
@@ -24,30 +24,42 @@ function useNow(active) {
   return now;
 }
 
-function useScale() {
-  const calc = () => {
-    const w = window.innerWidth;
-    const h = window.innerHeight;
-    const reserveBottom = w < 760 ? 210 : 130;
-    return Math.min(w / (W + 40), (h - 60 - reserveBottom) / H + 0.12, 1.25);
-  };
-  const [s, setS] = useState(calc);
-  useEffect(() => {
-    const f = () => setS(calc());
-    window.addEventListener('resize', f);
-    return () => window.removeEventListener('resize', f);
-  }, []);
-  return s;
+function calcLayout() {
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  if (w < h && w < 820) {
+    const L = LAYOUTS.portrait;
+    return { ...L, mode: 'portrait', scale: Math.min(w / (L.W + 8), (h - 52 - 150) / L.H, 1.3) };
+  }
+  const L = LAYOUTS.desktop;
+  if (h < 560) {
+    return { ...L, mode: 'short', scale: Math.min((w - 236) / L.W, (h - 46) / (L.H - 20)) };
+  }
+  const reserveBottom = w < 760 ? 210 : 130;
+  return { ...L, mode: 'desktop', scale: Math.min(w / (L.W + 40), (h - 60 - reserveBottom) / L.H + 0.12, 1.25) };
 }
 
-function seatPositions(n) {
-  const rx = 520;
-  const ry = 290;
+function useLayout() {
+  const [l, setL] = useState(calcLayout);
+  useEffect(() => {
+    const f = () => setL(calcLayout());
+    window.addEventListener('resize', f);
+    window.addEventListener('orientationchange', f);
+    return () => {
+      window.removeEventListener('resize', f);
+      window.removeEventListener('orientationchange', f);
+    };
+  }, []);
+  return l;
+}
+
+function seatPositions(n, { CX, CY, rx, ry, mode }) {
   return Array.from({ length: n }).map((_, i) => {
     const a = Math.PI / 2 + (i * 2 * Math.PI) / n;
     const x = CX + rx * Math.cos(a);
     const y = CY + ry * Math.sin(a) + (i === 0 ? 20 : 0);
-    const side = i === 0 ? 'me' : y < CY - 120 ? 'top' : y > CY + 120 ? 'bottom' : x < CX ? 'left' : 'right';
+    const band = mode === 'portrait' ? ry * 0.75 : 120;
+    const side = i === 0 ? 'me' : y < CY - band ? 'top' : y > CY + band ? 'bottom' : x < CX ? 'left' : 'right';
     return { x, y, side };
   });
 }
@@ -56,7 +68,8 @@ const lerp = (a, b, t) => a + (b - a) * t;
 
 export function Table({ state, offset, reactions, announce, actions, chatOpen, setChatOpen, unread }) {
   const { you, room, game } = state;
-  const scale = useScale();
+  const layout = useLayout();
+  const { W, H, CX, CY, scale } = layout;
   const now = useNow(game.phase === 'betting' || game.phase === 'sniping');
   const [showSettings, setShowSettings] = useState(false);
   const [draft, setDraft] = useState(room.settings);
@@ -69,7 +82,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
     const idx = Math.max(0, game.players.findIndex((p) => p.id === you));
     return [...game.players.slice(idx), ...game.players.slice(0, idx)];
   }, [game.players, you]);
-  const positions = seatPositions(Math.max(ordered.length, 2));
+  const positions = seatPositions(Math.max(ordered.length, 2), layout);
   const posOf = (id) => positions[ordered.findIndex((p) => p.id === id)] || { x: CX, y: CY };
 
   const turnId = game.toActId || game.toSnipeId;
@@ -105,7 +118,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
   }, [game.results, game.phase, game.players]);
 
   return (
-    <div className="table-screen">
+    <div className={`table-screen mode-${layout.mode}`}>
       <header className="topbar">
         <div className="tb-logo">SNIPER <span>HOLD'EM</span></div>
         <button className="code-chip" onClick={copy} title="Copy invite link">
@@ -124,6 +137,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
       </header>
 
       <div className="stage-wrap">
+        <div className="stage-box" style={{ width: W * scale, height: H * scale }}>
         <div className="stage" style={{ width: W, height: H, transform: `scale(${scale})` }}>
           <div className="table-shadow" />
           <div className="table-rail">
@@ -225,6 +239,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
               reaction={reactions[p.id]}
               connected={memberById.get(p.id)?.connected ?? true}
               isHost={room.hostId === p.id}
+              center={{ x: CX, y: CY }}
             />
           ))}
 
@@ -283,6 +298,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             </motion.div>
           )}
         </div>
+      </div>
       </div>
 
       <div className="bottom-left">

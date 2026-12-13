@@ -62,7 +62,7 @@ export function SnipePanel({ board, hole, snipes, onSnipe }) {
               {!possible.has(`${cat}:${rank}`) && <em>No opponent can hold this</em>}
             </>
           ) : (
-            <span className="muted">Pick a hand type and rank</span>
+            <span className="muted">Pick a hand</span>
           )}
         </div>
         <button className="act-btn check" disabled={busy} onClick={() => go(null)}>Pass</button>

@@ -14,6 +14,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; overflow: hidden; }
+html { -webkit-text-size-adjust: 100%; }
+button, input { touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 body {
   background: radial-gradient(1200px 700px at 50% 40%, #12261d 0%, #070d0a 60%, #030605 100%);
   -webkit-font-smoothing: antialiased;
@@ -130,14 +132,15 @@ input { font-family: inherit; }
 .tabs button.on { background: linear-gradient(180deg, #24463a, #193329); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.3); }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); font-weight: 600; margin-bottom: 12px; }
 .field input, .settings-form input[type='number'], .chat-form input {
+  min-width: 0;
   background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.12); color: #fff; border-radius: 10px; padding: 12px; font-size: 16px; outline: none;
   transition: border-color 0.2s, box-shadow 0.2s;
 }
 .field input:focus, .settings-form input:focus, .chat-form input:focus { border-color: var(--gold); box-shadow: 0 0 0 3px rgba(232, 194, 106, 0.18); }
 .code-input { font-family: 'JetBrains Mono', monospace; letter-spacing: 8px; text-transform: uppercase; font-size: 24px !important; text-align: center; }
 .settings-form { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
-.settings-form label { display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 600; }
-.settings-form input[type='number'] { padding: 9px 10px; font-size: 15px; }
+.settings-form label { min-width: 0; display: flex; flex-direction: column; gap: 5px; font-size: 12px; color: var(--muted); font-weight: 600; }
+.settings-form input[type='number'] { padding: 9px 10px; font-size: 16px; width: 100%; min-width: 0; }
 .settings-form .toggle { flex-direction: row; align-items: center; gap: 10px; font-size: 13px; color: #dfe8e3; cursor: pointer; }
 .toggle input { display: none; }
 .switch { width: 38px; height: 22px; border-radius: 11px; background: #33413b; position: relative; transition: background 0.2s; flex: none; }
@@ -178,7 +181,8 @@ input { font-family: inherit; }
 .tb-actions button:hover { background: rgba(255,255,255,0.1); }
 
 .stage-wrap { flex: 1; position: relative; display: flex; justify-content: center; align-items: flex-start; padding-top: 4px; }
-.stage { position: relative; transform-origin: 50% 0; flex: none; }
+.stage-box { position: relative; flex: none; }
+.stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .table-shadow { position: absolute; left: 70px; right: 70px; top: 80px; bottom: 30px; border-radius: 50%; box-shadow: 0 60px 120px rgba(0,0,0,0.85); }
 .table-rail {
   position: absolute; left: 60px; right: 60px; top: 60px; bottom: 50px; border-radius: 300px; padding: 26px;
@@ -401,6 +405,9 @@ input { font-family: inherit; }
 }
 .chat-head { padding: 10px 12px; font-weight: 800; display: flex; justify-content: space-between; border-bottom: 1px solid rgba(255,255,255,0.08); }
 .chat-head button { border: 0; background: none; }
+.chat-reacts { display: flex; justify-content: space-between; padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+.chat-reacts button { border: 0; background: transparent; font-size: 22px; padding: 4px; border-radius: 8px; }
+.chat-reacts button:active { transform: scale(1.3); }
 .chat-list { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; user-select: text; }
 .chat-msg b { color: var(--gold); }
 .chat-msg.system { color: var(--muted); font-size: 12px; font-style: italic; }
@@ -421,14 +428,84 @@ input { font-family: inherit; }
 
 @media (max-width: 760px) {
   .tb-info, .tb-logo { display: none; }
-  .topbar { gap: 8px; }
+  .topbar { gap: 8px; height: 52px; padding: 0 10px; }
   .code-chip { margin-right: auto; }
-  .action-bar { right: 8px; left: 8px; bottom: 8px; width: auto; padding: 10px; }
-  .act-btn { padding: 12px 6px; font-size: 14px; }
-  .bottom-left { bottom: auto; top: 60px; left: 8px; max-width: 70vw; }
-  .react-bar { top: auto; bottom: 230px; right: 6px; }
-  .chat-panel { right: 8px; left: 8px; width: auto; top: 60px; }
-  .snipe-panel { bottom: 8px; padding: 12px; }
-  .sp-cats { grid-template-columns: repeat(3, 1fr); }
-  .sp-cat { font-size: 11px; padding: 7px 2px; }
+  .tb-actions button { width: 36px; height: 36px; }
+  .action-bar { right: 8px; left: 8px; bottom: calc(8px + env(safe-area-inset-bottom)); width: auto; padding: 10px; }
+  .raise-row { gap: 6px; margin-bottom: 8px; }
+  .chip-btn { padding: 8px 0; }
+  .act-btn { padding: 13px 6px; font-size: 15px; }
+  .bottom-left { bottom: auto; top: 54px; left: 8px; max-width: 70vw; }
+  .bottom-left .pill { padding: 6px 11px; font-size: 12px; }
+  .react-bar { top: 54px; right: 8px; padding: 2px; }
+  .react-bar button:not(.chat-toggle) { display: none; }
+  .chat-panel { right: 8px; left: 8px; width: auto; top: 56px; height: 360px; }
+  .snipe-panel { bottom: calc(8px + env(safe-area-inset-bottom)); padding: 12px; border-radius: 16px; }
+  .sp-head { gap: 10px; margin-bottom: 10px; }
+  .sp-scope { width: 34px; height: 34px; }
+  .sp-title { font-size: 25px; }
+  .sp-sub { font-size: 12px; }
+  .sp-cats { gap: 5px; margin-bottom: 8px; }
+  .sp-cat { font-size: 11.5px; padding: 9px 2px; }
+  .sp-ranks { grid-template-columns: repeat(7, 1fr); gap: 5px; margin-bottom: 8px; }
+  .sp-rank { padding: 9px 0; font-size: 14px; }
+  .sp-foot .act-btn { width: 84px; padding: 12px 4px; }
+  .sp-preview { font-size: 14px; }
+  .toast { top: 58px; width: max-content; max-width: calc(100vw - 24px); text-align: center; }
 }
+
+/* Portrait phones: vertical table */
+.mode-portrait .table-rail { left: 34px; right: 34px; top: 40px; bottom: 34px; border-radius: 240px; padding: 22px; }
+.mode-portrait .table-felt { border-radius: 220px; }
+.mode-portrait .felt-line { inset: 28px; border-radius: 200px; }
+.mode-portrait .table-shadow { left: 44px; right: 44px; top: 60px; bottom: 20px; border-radius: 240px; }
+.mode-portrait .felt-logo { top: 63%; font-size: 24px; letter-spacing: 4px; flex-direction: column; gap: 4px; }
+.mode-portrait .felt-logo svg { width: 30px; }
+.mode-portrait .board { gap: 6px; }
+.mode-portrait .card-slot { width: 78px; height: 110px; }
+.mode-portrait .np-name { font-size: 15px; }
+.mode-portrait .np-stack { font-size: 16px; }
+.mode-portrait .nameplate { width: 132px; left: -66px; }
+.mode-portrait .chip-label { font-size: 16px; }
+.mode-portrait .pot-label { font-size: 16px; }
+.mode-portrait .action-badge { font-size: 14px; }
+.mode-portrait .snipe-badge, .mode-portrait .hand-label { font-size: 15px; width: 150px; left: -75px; }
+.mode-portrait .side-left .opp-cards { left: 40px; top: -70px; }
+.mode-portrait .side-right .opp-cards { left: -124px; top: -70px; }
+.mode-portrait .side-left .hand-label { left: -40px; }
+.mode-portrait .side-right .hand-label { left: -110px; }
+.mode-portrait .side-left .snipe-badge { left: -40px; }
+.mode-portrait .side-right .snipe-badge { left: -110px; }
+.mode-portrait .side-left .action-badge { left: 30px; top: -52px; }
+.mode-portrait .side-right .action-badge { left: -90px; top: -52px; }
+.mode-portrait .side-top .opp-cards { top: 70px; left: 40px; }
+.mode-portrait .side-top .snipe-badge { top: 76px; left: -75px; }
+.mode-portrait .side-top .hand-label { top: 138px; left: -75px; }
+.mode-portrait .result-banner { white-space: normal; width: 440px; font-size: 19px; }
+.mode-portrait .phase-banner { font-size: 40px; }
+.mode-portrait .phase-banner small { font-size: 16px; }
+.mode-portrait .waiting-panel { width: 400px; }
+
+/* Landscape phones: action bar docks on the right */
+.mode-short .topbar { height: 44px; }
+.mode-short .tb-info { display: none; }
+.mode-short .stage-wrap { padding-right: 228px; padding-top: 0; }
+.mode-short .action-bar { left: auto; right: 8px; top: auto; bottom: 8px; width: 216px; padding: 8px; max-height: calc(100vh - 58px); overflow-y: auto; }
+.mode-short .presets { grid-template-columns: repeat(2, 1fr); }
+.mode-short .chip-btn { padding: 6px 0; }
+.mode-short .amount-input { display: none; }
+.mode-short .nudge { width: 28px; height: 28px; }
+.mode-short .btn-row { flex-direction: column; gap: 6px; }
+.mode-short .act-btn { padding: 10px 6px; font-size: 15px; }
+.mode-short .bottom-left { top: auto; bottom: 8px; left: 8px; }
+.mode-short .react-bar { top: 50px; right: 8px; bottom: auto; }
+.mode-short .react-bar button:not(.chat-toggle) { display: none; }
+.mode-short .snipe-panel { bottom: 8px; width: min(720px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow-y: auto; padding: 10px; }
+.mode-short .sp-head { margin-bottom: 6px; }
+.mode-short .sp-scope { width: 30px; height: 30px; }
+.mode-short .sp-title { font-size: 22px; }
+.mode-short .sp-cats { grid-template-columns: repeat(5, 1fr); margin-bottom: 6px; }
+.mode-short .sp-cat { font-size: 11px; padding: 7px 2px; }
+.mode-short .sp-ranks { grid-template-columns: repeat(13, 1fr); margin-bottom: 6px; }
+.mode-short .sp-rank { padding: 7px 0; font-size: 13px; }
+.mode-short .chat-panel { top: 50px; right: 8px; left: auto; width: 300px; height: calc(100vh - 60px); }
