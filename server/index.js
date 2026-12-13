@@ -5,6 +5,7 @@ import { customAlphabet } from 'nanoid';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { Game } from './game.js';
+import { createStats, recordBuyIn, resetBuyIn, recordLeave, recordHand, statsView } from './stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = process.env.PORT || 3001;
@@ -18,9 +19,11 @@ const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
 const dist = path.join(__dirname, '..', 'client', 'dist');
-app.use(express.static(dist));
+app.use(express.static(dist, {
+  setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },
+}));
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
-app.get(/^\/(?!socket\.io).*/, (_req, res) => res.sendFile(path.join(dist, 'index.html')));
+app.get(/^\/(?!socket\.io).*/, (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')));
 
 const rooms = new Map();
 
@@ -62,8 +65,14 @@ function createRoom(hostId, settings) {
     chat: [],
     timers: {},
     lastActive: Date.now(),
+    stats: createStats(),
   };
-  room.game = new Game({ ...room.settings }, { onEvent: (ev) => io.to(code).emit('event', ev) });
+  room.game = new Game({ ...room.settings }, {
+    onEvent: (ev) => {
+      if (ev.type === 'handEnd') recordHand(room.stats, room.game, ev.results);
+      io.to(code).emit('event', ev);
+    },
+  });
   rooms.set(code, room);
   return room;
 }
@@ -74,6 +83,7 @@ function roomView(room) {
     hostId: room.hostId,
     settings: room.settings,
     started: room.started,
+    hands: room.stats.hands,
     members: [...room.members.values()].map((m) => ({ id: m.id, name: m.name, connected: m.sockets.size > 0, rebuys: m.rebuys })),
     chat: room.chat.slice(-40),
   };
@@ -162,6 +172,7 @@ io.on('connection', (socket) => {
       m = { id: playerId, name, sockets: new Set(), rebuys: 0 };
       r.members.set(playerId, m);
       r.game.addPlayer(playerId, name, r.settings.startingStack);
+      recordBuyIn(r.stats, playerId, name, r.settings.startingStack);
       addChat(r, { system: true, text: `${name} joined` });
     } else if (name) {
       m.name = name;
@@ -230,7 +241,12 @@ io.on('connection', (socket) => {
     if (g.phase === 'waiting' || g.phase === 'showdown') {
       room.settings = next;
       g.settings = { ...next };
-      if (!room.started) for (const p of g.seats) p.stack = next.startingStack;
+      if (!room.started) {
+        for (const p of g.seats) {
+          p.stack = next.startingStack;
+          resetBuyIn(room.stats, p.id, next.startingStack);
+        }
+      }
     } else {
       room.pendingSettings = next;
     }
@@ -252,6 +268,7 @@ io.on('connection', (socket) => {
     p.stack = room.settings.startingStack;
     p.sittingOut = false;
     me.rebuys++;
+    recordBuyIn(room.stats, me.id, me.name, p.stack);
     addChat(room, { system: true, text: `${me.name} rebought for ${p.stack}` });
   }));
 
@@ -262,6 +279,7 @@ io.on('connection', (socket) => {
     if (!m) return { error: 'No such player' };
     for (const sid of m.sockets) io.to(sid).emit('kicked');
     room.members.delete(playerId);
+    recordLeave(room.stats, playerId, room.game.player(playerId)?.stack ?? 0);
     room.game.removePlayer(playerId);
     addChat(room, { system: true, text: `${m.name} was removed by the host` });
   }));
@@ -272,6 +290,11 @@ io.on('connection', (socket) => {
     addChat(room, { from: me.name, playerId: me.id, text: t });
   }));
 
+  socket.on('stats', (_d, ack) => {
+    if (!room || typeof ack !== 'function') return;
+    ack({ ok: true, stats: statsView(room.stats, room.game) });
+  });
+
   socket.on('react', ({ emoji } = {}) => {
     if (!room || !me) return;
     const allowed = ['👍', '😂', '😱', '🔥', '🎯', '😎', '🤡', '💀'];
@@ -281,6 +304,7 @@ io.on('connection', (socket) => {
 
   socket.on('leave', guard(() => {
     room.members.delete(me.id);
+    recordLeave(room.stats, me.id, room.game.player(me.id)?.stack ?? 0);
     room.game.removePlayer(me.id);
     addChat(room, { system: true, text: `${me.name} left` });
     socket.leave(room.code);

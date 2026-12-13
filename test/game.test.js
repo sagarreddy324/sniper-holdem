@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { bestHand, possibleOpponentHands, newDeck } from '../shared/poker.js';
 import { Game } from '../server/game.js';
+import { createStats, recordBuyIn, recordHand, recordLeave, statsView } from '../server/stats.js';
 
 const settings = { smallBlind: 5, bigBlind: 10, sniping: true };
 
@@ -146,5 +147,39 @@ describe('game flow', () => {
     while (g.phase === 'sniping') g.snipe(g.seats[g.toSnipe].id, null);
     g.startHand();
     expect(g.player(other)).toBeUndefined();
+  });
+});
+
+describe('room stats', () => {
+  it('records kills, self-snipes, denied pots and the hand log', () => {
+    const g = setup(3);
+    const stats = createStats();
+    g.seats.forEach((p) => recordBuyIn(stats, p.id, p.name, 1000));
+    g.onEvent = (ev) => { if (ev.type === 'handEnd') recordHand(stats, g, ev.results); };
+    g.startHand();
+    rig(g, [['Ah', 'Ad'], ['Kh', 'Qd'], ['7h', '7d']], ['As', '7c', '2d', '9s', '4h']);
+    checkDown(g);
+    const plan = { p0: null, p1: { cat: 3, rank: 14 }, p2: { cat: 3, rank: 7 } };
+    while (g.phase === 'sniping') {
+      const id = g.seats[g.toSnipe].id;
+      g.snipe(id, plan[id]);
+    }
+    const P = stats.players;
+    expect(P.p1).toMatchObject({ shots: 1, hits: 1, kills: 1, denied: 1, won: 1 });
+    expect(P.p2).toMatchObject({ shots: 1, hits: 0, kills: 0, selfHits: 1, deaths: 1 });
+    expect(P.p0.deaths).toBe(1);
+    expect(stats.kills).toEqual({ 'p1>p0': 1 });
+    expect(stats.catKills[3]).toBe(2);
+    expect(stats.log[0].winners[0].id).toBe('p1');
+    expect(stats.log[0].snipes.find((s) => s.id === 'p1').hits).toEqual(['P0']);
+    const view = statsView(stats, g);
+    expect(view.players.reduce((s, p) => s + p.net, 0)).toBe(0);
+    recordLeave(stats, 'p1', g.player('p1').stack);
+    g.removePlayer('p1');
+    const after = statsView(stats, g);
+    const p1 = after.players.find((p) => p.id === 'p1');
+    expect(p1).toMatchObject({ left: true, stack: 0 });
+    expect(p1.net).toBe(p1.buyOut - 1000);
+    expect(after.players.reduce((s, p) => s + p.net, 0)).toBe(0);
   });
 });

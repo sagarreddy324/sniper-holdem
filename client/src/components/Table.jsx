@@ -7,6 +7,7 @@ import { ActionBar } from './ActionBar.jsx';
 import { SnipePanel } from './SnipePanel.jsx';
 import { SettingsForm } from './SettingsForm.jsx';
 import { Chat } from './Chat.jsx';
+import { Ledger } from './Ledger.jsx';
 import { isMuted, setMuted } from '../sound.js';
 
 const LAYOUTS = {
@@ -72,6 +73,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
   const { W, H, CX, CY, scale } = layout;
   const now = useNow(game.phase === 'betting' || game.phase === 'sniping');
   const [showSettings, setShowSettings] = useState(false);
+  const [showLedger, setShowLedger] = useState(false);
   const [draft, setDraft] = useState(room.settings);
   const [muted, setMutedState] = useState(isMuted());
   const [copied, setCopied] = useState(false);
@@ -130,6 +132,9 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
           <span className={room.settings.sniping ? 'snipe-on' : 'muted'}>{room.settings.sniping ? '⌖ Sniping ON' : 'Classic'}</span>
         </div>
         <div className="tb-actions">
+          <button className="tb-ledger" onClick={() => setShowLedger(true)} title="Ledger & snipe stats" aria-label="Ledger and stats">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></svg>
+          </button>
           {isHost && <button onClick={() => { setDraft(room.settings); setShowSettings(true); }} title="Table settings">⚙</button>}
           <button onClick={() => { setMuted(!muted); setMutedState(!muted); }} title="Sound">{muted ? '🔇' : '🔊'}</button>
           <button onClick={actions.leave} title="Leave table">⏻</button>
@@ -334,6 +339,17 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
 
       <Chat chat={room.chat} onSend={actions.chat} onReact={actions.react} open={chatOpen} setOpen={setChatOpen} unread={unread} />
 
+      <AnimatePresence>
+        {showLedger && (
+          <Ledger
+            key="ledger"
+            version={`${room.hands}:${room.members.map((m) => `${m.id}${m.rebuys}`).join()}`}
+            you={you}
+            code={room.code}
+            onClose={() => setShowLedger(false)}
+          />
+        )}
+      </AnimatePresence>
       <AnimatePresence>
         {showSettings && (
           <motion.div className="modal-bg" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={() => setShowSettings(false)}>
