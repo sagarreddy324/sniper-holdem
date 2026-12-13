@@ -156,6 +156,12 @@ describe('game flow', () => {
       g.act(id, { type: 'raise', amount: 400 }).error && g.act(id, { type: 'call' });
     }
     expect(g.potBreakdown()?.length).toBe(2);
+    while (g.phase === 'betting') {
+      const id = g.seats[g.toAct].id;
+      g.act(id, { type: id === 'b' ? 'fold' : 'check' });
+    }
+    expect(g.player('b').folded).toBe(true);
+    expect(g.potBreakdown()).toEqual([600, 400]);
   });
 
   it('awards the pot when all-in players leave during a held runout', () => {

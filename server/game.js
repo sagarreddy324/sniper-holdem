@@ -356,7 +356,8 @@ export class Game {
       let amount = 0;
       for (const p of contributors) amount += Math.max(0, Math.min(p.committed, lvl) - prev);
       const eligible = this.seats.filter((p) => p.inHand && !p.folded && p.committed >= lvl);
-      if (amount > 0) pots.push({ amount, eligible });
+      const funders = contributors.filter((p) => p.committed > prev).length;
+      if (amount > 0) pots.push({ amount, eligible, funders });
       prev = lvl;
     }
     // Chips put in above the highest live contribution (folded overbets) go to the last pot.
@@ -368,7 +369,7 @@ export class Game {
 
   potBreakdown() {
     if (!this.seats.some((p) => p.inHand && p.allIn)) return null;
-    const pots = this.buildPots().filter((p) => p.eligible.length > 1);
+    const pots = this.buildPots().filter((p) => p.funders > 1);
     return pots.length > 1 ? pots.map((p) => p.amount) : null;
   }
 
