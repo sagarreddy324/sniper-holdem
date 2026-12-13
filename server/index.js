@@ -15,6 +15,7 @@ const SHOWDOWN_DELAY = 7000;
 const UNCONTESTED_DELAY = 3000;
 const MAX_PLAYERS = 9;
 const makeCode = customAlphabet('ABCDEFGHJKLMNPQRSTUVWXYZ23456789', 5);
+const makeToken = customAlphabet('abcdefghijkmnpqrstuvwxyz23456789', 12);
 
 const app = express();
 const server = createServer(app);
@@ -29,6 +30,11 @@ const dist = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(dist, {
   setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },
 }));
+app.get('/a/:code/:token', (req, res) => {
+  const img = rooms.get(req.params.code)?.photos.get(req.params.token);
+  if (!img) return res.status(404).end();
+  res.set({ 'Content-Type': img.type, 'Cache-Control': 'public, max-age=86400' }).send(img.data);
+});
 app.get('/health', (_req, res) => res.json({ ok: true, rooms: rooms.size }));
 app.get(/^\/(?!socket\.io).*/, (_req, res) => res.set('Cache-Control', 'no-cache').sendFile(path.join(dist, 'index.html')));
 
@@ -61,8 +67,23 @@ function cleanName(n) {
 }
 
 const AVATAR_COUNT = 12;
+const PHOTO_RE = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/;
+const PHOTO_MAX = 60000;
+
 function cleanAvatar(a) {
   return Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT ? a : null;
+}
+
+function setPhoto(r, m, photo) {
+  if (typeof photo !== 'string' || photo.length > PHOTO_MAX) return null;
+  if (m.photo && m.photo.src === photo) return m.avatar;
+  const match = PHOTO_RE.exec(photo);
+  if (!match) return null;
+  if (m.photo) r.photos.delete(m.photo.token);
+  const token = makeToken();
+  m.photo = { src: photo, token };
+  r.photos.set(token, { type: `image/${match[1]}`, data: Buffer.from(match[2], 'base64') });
+  return `/a/${r.code}/${token}`;
 }
 
 function createRoom(hostId, settings) {
@@ -73,6 +94,7 @@ function createRoom(hostId, settings) {
     hostId,
     settings: sanitizeSettings(settings),
     members: new Map(),
+    photos: new Map(),
     started: false,
     chat: [],
     timers: {},
@@ -183,7 +205,7 @@ io.on('connection', (socket) => {
   const fail = (ack, error) => typeof ack === 'function' && ack({ error });
   const ok = (ack, data = {}) => typeof ack === 'function' && ack({ ok: true, ...data });
 
-  function attach(r, playerId, name, avatar) {
+  function attach(r, playerId, name, avatar, photo) {
     let m = r.members.get(playerId);
     if (!m) {
       if (r.members.size >= MAX_PLAYERS) return 'Room is full';
@@ -199,7 +221,8 @@ io.on('connection', (socket) => {
     }
     m.sockets.add(socket.id);
     const p = r.game.player(playerId);
-    if (avatar !== undefined) m.avatar = cleanAvatar(avatar);
+    if (avatar === 'photo') m.avatar = setPhoto(r, m, photo);
+    else if (avatar !== undefined) m.avatar = cleanAvatar(avatar);
     if (p) p.avatar = m.avatar ?? null;
     if (p) p.timeouts = 0;
     room = r;
@@ -208,10 +231,10 @@ io.on('connection', (socket) => {
     return null;
   }
 
-  socket.on('create', ({ playerId, name, settings, avatar } = {}, ack) => {
+  socket.on('create', ({ playerId, name, settings, avatar, photo } = {}, ack) => {
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
     const r = createRoom(playerId, settings);
-    attach(r, playerId, cleanName(name), avatar);
+    attach(r, playerId, cleanName(name), avatar, photo);
     ok(ack, { code: r.code });
     if (process.env.AUTO_BOTS) {
       spawn(process.execPath, [path.join(__dirname, '../scripts/bots.js'), r.code, process.env.AUTO_BOTS, `http://localhost:${PORT}`], { stdio: 'ignore' });
@@ -219,11 +242,11 @@ io.on('connection', (socket) => {
     update(r);
   });
 
-  socket.on('join', ({ code, playerId, name, avatar } = {}, ack) => {
+  socket.on('join', ({ code, playerId, name, avatar, photo } = {}, ack) => {
     const r = rooms.get(String(code || '').toUpperCase().trim());
     if (!r) return fail(ack, 'Room not found');
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
-    const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player', avatar);
+    const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player', avatar, photo);
     if (err) return fail(ack, err);
     ok(ack, { code: r.code });
     update(r);

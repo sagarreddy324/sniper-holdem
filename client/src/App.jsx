@@ -9,7 +9,8 @@ const playerId = getPlayerId();
 
 function myAvatar() {
   const v = localStorage.getItem('sh_avatar');
-  return v === null ? undefined : Number(v);
+  if (v === 'photo') return { avatar: 'photo', photo: localStorage.getItem('sh_photo') };
+  return { avatar: v === null ? undefined : Number(v) };
 }
 
 function codeFromUrl() {
@@ -42,7 +43,7 @@ export default function App() {
 
   const join = useCallback(async (code, name) => {
     setError('');
-    const res = await emit('join', { code, playerId, name, avatar: myAvatar() });
+    const res = await emit('join', { code, playerId, name, ...myAvatar() });
     if (res.error) {
       setError(res.error);
       if (res.error === 'Room not found') {
@@ -60,7 +61,7 @@ export default function App() {
 
   const create = useCallback(async (name, settings) => {
     setError('');
-    const res = await emit('create', { playerId, name, settings, avatar: myAvatar() });
+    const res = await emit('create', { playerId, name, settings, ...myAvatar() });
     if (res.error) return setError(res.error);
     roomCode.current = res.code;
     inRoom.current = true;

@@ -596,6 +596,10 @@ input { font-family: inherit; }
 .avatar-picker button { width: 100%; aspect-ratio: 1; height: auto; padding: 0; border-radius: 50%; border: 2px solid transparent; background: none; opacity: 0.65; transition: opacity 0.2s, transform 0.2s, border-color 0.2s; }
 .avatar-picker button.on { border-color: var(--gold); opacity: 1; transform: scale(1.08); box-shadow: 0 0 14px rgba(232,194,106,0.55); }
 .avatar-picker button:hover { opacity: 1; }
+.avatar-photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; display: block; }
+.avatar-picker .avatar-upload { display: grid; place-content: center; border: 2px dashed rgba(232,194,106,0.55); color: var(--gold); line-height: 1; opacity: 0.9; }
+.avatar-upload span { font-size: 20px; font-weight: 700; }
+.avatar-upload small { font-size: 9px; letter-spacing: 0.5px; text-transform: uppercase; }
 
 /* ---------- 3D table ---------- */
 .stage { perspective: 1900px; perspective-origin: 50% 35%; }

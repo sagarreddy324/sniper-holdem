@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 const SKIN = ['#f6d3b3', '#e8b48a', '#c98d5e', '#9c6440', '#6e4428', '#ffe0c2'];
 
 export const AVATARS = [
@@ -93,6 +94,7 @@ function Hat({ a }) {
 }
 
 export function AvatarArt({ id }) {
+  if (typeof id === 'string') return <img className="avatar-photo" src={id} alt="" draggable="false" />;
   const a = AVATARS[id];
   if (!a) return null;
   const skin = SKIN[a.skin];
@@ -158,9 +160,50 @@ export function defaultAvatar(seed) {
   return h % AVATARS.length;
 }
 
+const PHOTO_SIZE = 128;
+
+function toThumb(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(img.width, img.height);
+      const c = document.createElement('canvas');
+      c.width = c.height = PHOTO_SIZE;
+      c.getContext('2d').drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, PHOTO_SIZE, PHOTO_SIZE);
+      URL.revokeObjectURL(url);
+      resolve(c.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('Bad image')); };
+    img.src = url;
+  });
+}
+
 export function AvatarPicker({ value, onChange }) {
+  const [photo, setPhoto] = useState(() => localStorage.getItem('sh_photo'));
+  const fileRef = useRef(null);
+  const pick = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const thumb = await toThumb(file);
+      localStorage.setItem('sh_photo', thumb);
+      setPhoto(thumb);
+      onChange('photo');
+    } catch { /* unreadable image */ }
+  };
   return (
     <div className="avatar-picker" role="radiogroup" aria-label="Avatar">
+      <input ref={fileRef} type="file" accept="image/*" hidden onChange={pick} />
+      {photo && (
+        <button type="button" role="radio" aria-checked={value === 'photo'} className={value === 'photo' ? 'on' : ''} onClick={() => onChange('photo')} title="Your photo">
+          <AvatarArt id={photo} />
+        </button>
+      )}
+      <button type="button" className="avatar-upload" onClick={() => fileRef.current?.click()} title="Upload a photo">
+        <span>+</span><small>Photo</small>
+      </button>
       {AVATARS.map((a, i) => (
         <button key={a.name} type="button" role="radio" aria-checked={value === i} className={value === i ? 'on' : ''} onClick={() => onChange(i)} title={a.name}>
           <AvatarArt id={i} />

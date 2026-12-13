@@ -20,8 +20,10 @@ export function Lobby({ initialCode, onCreate, onJoin, error, connected }) {
     }
   });
   const [avatar, setAvatar] = useState(() => {
-    const v = Number(localStorage.getItem('sh_avatar'));
-    return localStorage.getItem('sh_avatar') !== null && Number.isInteger(v) ? v : defaultAvatar(getPlayerId());
+    const raw = localStorage.getItem('sh_avatar');
+    if (raw === 'photo' && localStorage.getItem('sh_photo')) return 'photo';
+    const v = Number(raw);
+    return raw !== null && Number.isInteger(v) ? v : defaultAvatar(getPlayerId());
   });
   const [busy, setBusy] = useState(false);
 
@@ -71,7 +73,7 @@ export function Lobby({ initialCode, onCreate, onJoin, error, connected }) {
             <input autoFocus value={name} onChange={(e) => setName(e.target.value)} maxLength={16} placeholder="e.g. Maverick" />
           </label>
           <div className="field">
-            Your agent
+            Your avatar
             <AvatarPicker value={avatar} onChange={setAvatar} />
           </div>
           {tab === 'join' ? (
