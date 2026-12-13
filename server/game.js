@@ -258,11 +258,24 @@ export class Game {
   }
 
   collectBets() {
+    this.returnUncalled();
     for (const p of this.seats) {
       p.bet = 0;
     }
     this.currentBet = 0;
     this.minRaise = this.settings.bigBlind;
+  }
+
+  returnUncalled() {
+    const [top, second = 0] = this.seats.map((p) => p.committed).sort((x, y) => y - x);
+    const leaders = this.seats.filter((p) => p.committed === top);
+    const p = leaders[0];
+    if (leaders.length !== 1 || !p.inHand || p.folded || top <= second) return;
+    const extra = top - second;
+    p.committed -= extra;
+    p.bet = Math.max(0, p.bet - extra);
+    p.stack += extra;
+    if (p.stack > 0) p.allIn = false;
   }
 
   endStreet() {
@@ -355,7 +368,7 @@ export class Game {
 
   potBreakdown() {
     if (!this.seats.some((p) => p.inHand && p.allIn)) return null;
-    const pots = this.buildPots();
+    const pots = this.buildPots().filter((p) => p.eligible.length > 1);
     return pots.length > 1 ? pots.map((p) => p.amount) : null;
   }
 
