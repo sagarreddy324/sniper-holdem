@@ -434,7 +434,9 @@ input { font-family: inherit; }
 .lg-head h3 { margin-bottom: 8px; }
 .lg-close { margin-left: auto; border: 0; background: rgba(255,255,255,0.08); color: #fff; width: 32px; height: 32px; border-radius: 9px; font-size: 14px; align-self: center; }
 .tabs.tabs-3 { grid-template-columns: repeat(3, 1fr); }
-.lg-body { min-height: 200px; }
+.lg-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.ledger-modal { overflow: hidden; }
+.ledger-modal > :not(.lg-body) { flex-shrink: 0; }
 .lg-empty { color: var(--muted); text-align: center; padding: 36px 12px; font-size: 14px; }
 .lg-empty.small { padding: 10px; text-align: left; }
 .lg-table { width: 100%; border-collapse: collapse; font-size: 14px; }
@@ -520,7 +522,7 @@ input { font-family: inherit; }
   .sp-foot .act-btn { width: 84px; padding: 12px 4px; }
   .sp-preview { font-size: 14px; }
   .modal-bg { padding: 8px; }
-  .ledger-modal { max-height: calc(100vh - 16px); padding: 12px; }
+  .ledger-modal { max-height: calc(100vh - 16px); max-height: calc(100dvh - 16px); padding: 12px; }
   .lg-table { font-size: 13px; }
   .lg-table th, .lg-table td { padding: 7px 4px; }
   .lg-awards { grid-template-columns: 1fr 1fr; }
