@@ -350,6 +350,12 @@ export class Game {
     return pots;
   }
 
+  potBreakdown() {
+    if (!this.seats.some((p) => p.inHand && p.allIn)) return null;
+    const pots = this.buildPots();
+    return pots.length > 1 ? pots.map((p) => p.amount) : null;
+  }
+
   potTotal() {
     return this.seats.reduce((s, p) => s + p.committed, 0);
   }
@@ -422,6 +428,7 @@ export class Game {
       board: this.board,
       pot: this.potTotal() - this.seats.reduce((s, p) => s + p.bet, 0),
       potTotal: this.potTotal(),
+      sidePots: this.phase === 'betting' || this.phase === 'sniping' || this.phase === 'runout' ? this.potBreakdown() : null,
       currentBet: this.currentBet,
       dealerId: this.seats[this.dealer]?.id ?? null,
       sbId: this.phase !== 'waiting' ? this.seats[this.sbIdx]?.id : null,

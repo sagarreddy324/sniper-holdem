@@ -697,6 +697,10 @@ input { font-family: inherit; }
   .kill-feed { top: 108px; left: 8px; gap: 3px; }
   .kf-row { font-size: 11px; padding: 3px 8px; gap: 5px; }
   .kf-row span { font-size: 10px; }
-  .kf-row:nth-last-child(n + 3) { display: none; }
 }
-@media (max-height: 500px) { .kill-feed { top: 64px; } }
+.kill-feed { display: flex; }
+@media (max-width: 600px), (max-height: 500px) { .kill-feed { display: none; } }
+.pot-label span + span { margin-left: 10px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.2); }
+.pot-split { z-index: 7; }
+.pot-split .pot-label { font-size: 12px; white-space: nowrap; }
+.mode-portrait .pot-split .pot-label { font-size: 10px; padding: 3px 7px; letter-spacing: 1px; }

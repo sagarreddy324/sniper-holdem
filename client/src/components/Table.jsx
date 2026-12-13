@@ -13,6 +13,12 @@ import { snipeMatches } from '../../../shared/poker.js';
 
 export { planDrama } from '../../../shared/drama.js';
 
+function potName(i, n) {
+  if (n <= 1) return 'POT';
+  if (i === 0) return 'MAIN';
+  return n > 2 ? `SIDE ${i}` : 'SIDE';
+}
+
 const RAIL = { desktop: { x: 60, y: 60 }, portrait: { x: 34, y: 40 } };
 
 function cardSpot(pos) {
@@ -282,13 +288,52 @@ export function Table({ state, offset, reactions, announce, drama, actions, chat
     const r = game.results;
     if (!r || game.phase !== 'showdown' || holdResults) return null;
     const name = (id) => game.players.find((p) => p.id === id)?.name || 'Someone';
-    const ws = r.winners.map((w) => {
-      const p = game.players.find((x) => x.id === w.playerId);
-      return `${name(w.playerId)} wins ${formatChips(w.amount)}${p?.best && !r.uncontested ? ` with ${p.best.label}` : ''}`;
-    });
-    const allSniped = r.pots?.some((p) => p.allSniped);
-    return { lines: ws, allSniped, snipedCount: r.sniped.length };
+    const pots = r.pots || [];
+    let line;
+    const samePots = pots.every((p) => p.winners.join() === pots[0]?.winners.join());
+    if (r.uncontested || (samePots && r.winners.length === 1)) {
+      const w = r.winners[0];
+      const label = !r.uncontested && game.players.find((x) => x.id === w.playerId)?.best?.label;
+      line = `${name(w.playerId)} wins ${formatChips(w.amount)}${label && !pots[0]?.allSniped ? ` with ${label}` : ''}`;
+    } else if (!samePots) {
+      const groups = [];
+      pots.forEach((p, i) => {
+        const key = p.winners.join();
+        const g = groups.find((x) => x.key === key) || (groups.push({ key, ids: p.winners, main: false, sides: 0 }), groups[groups.length - 1]);
+        if (i === 0) g.main = true;
+        else g.sides++;
+      });
+      line = groups
+        .map((g) => {
+          const sides = g.sides === 1 ? 'side pot' : `${g.sides} side pots`;
+          const what = g.main && g.sides ? `main + ${sides}` : g.main ? 'main pot' : sides;
+          return `${g.ids.map(name).join(' & ')} ${g.ids.length > 1 ? 'split' : 'wins'} ${what}`;
+        })
+        .join(' · ');
+    } else {
+      line = `Pot split ${r.winners.length} ways`;
+    }
+    return { line, sub: pots.length && pots.every((p) => p.allSniped) ? 'Every hand sniped' : null };
   }, [game.results, game.phase, game.players, holdResults]);
+
+  const portrait = layout.mode === 'portrait';
+  const potGap = portrait ? 84 : 130;
+  const potOrigins = useMemo(() => {
+    const r = game.results;
+    if (!r || r.uncontested || !r.pots?.length) return [];
+    const n = r.pots.length;
+    return r.pots.map((p, i) => ({ amount: p.amount, x: CX + (i - (n - 1) / 2) * potGap, y: CY - (portrait ? 150 : 108), delay: 1.2 + i * 1.1 }));
+  }, [game.results, CX, CY, potGap, portrait]);
+  const flights = useMemo(() => {
+    const r = game.results;
+    if (!r || holdResults) return [];
+    if (r.uncontested || !r.pots?.length) return r.winners.map((w) => ({ id: w.playerId, amount: w.amount, from: { x: CX, y: CY - 108 }, delay: 0.2, k: w.playerId }));
+    return r.pots.flatMap((p, i) => {
+      const share = Math.floor(p.amount / p.winners.length);
+      let rem = p.amount - share * p.winners.length;
+      return p.winners.map((id) => ({ id, amount: share + (rem-- > 0 ? 1 : 0), from: potOrigins[i], delay: potOrigins[i].delay, k: `${i}-${id}` }));
+    });
+  }, [game.results, holdResults, potOrigins, CX, CY]);
 
   return (
     <div className={`table-screen mode-${layout.mode}`}>
@@ -368,12 +413,16 @@ export function Table({ state, offset, reactions, announce, drama, actions, chat
                 </motion.div>
               )}
             </AnimatePresence>
-            {game.potTotal > 0 && <div className="pot-label">POT <b>{formatChips(game.potTotal)}</b></div>}
+            {game.potTotal > 0 && !(game.phase === 'showdown' && potOrigins.length > 1 && !holdResults) && (
+              <div className="pot-label">
+                {game.sidePots ? game.sidePots.map((a, i) => <span key={i}>{potName(i, game.sidePots.length)} <b>{formatChips(a)}</b></span>) : <>POT <b>{formatChips(game.potTotal)}</b></>}
+              </div>
+            )}
           </div>
 
           {ordered.map((p) => {
             const pos = posOf(p.id);
-            const t = p.id === you ? 0.42 : pos.side === 'top' ? 0.52 : 0.38;
+            const t = p.id === you ? 0.42 : pos.side === 'top' ? 0.36 : 0.38;
             const bx = lerp(pos.x, CX, t);
             const by = lerp(pos.y, CY, t);
             return (
@@ -406,28 +455,42 @@ export function Table({ state, offset, reactions, announce, drama, actions, chat
             );
           })}
 
+          {game.phase === 'showdown' && !holdResults && potOrigins.length > 1 &&
+            potOrigins.map((o, i) => (
+              <motion.div
+                key={`sp-${game.handNo}-${i}`}
+                className="pot pot-split"
+                style={{ left: o.x, top: o.y }}
+                initial={{ opacity: 0, scale: 0.6 }}
+                animate={{ opacity: [0, 1, 1, 0], scale: [0.6, 1, 1, 1] }}
+                transition={{ duration: o.delay + 0.3, times: [0, 0.25 / (o.delay + 0.3), o.delay / (o.delay + 0.3), 1] }}
+              >
+                <ChipStack amount={o.amount} label={false} />
+                <div className="pot-label">{potName(i, potOrigins.length)} <b>{formatChips(o.amount)}</b></div>
+              </motion.div>
+            ))}
+
           <AnimatePresence>
             {game.phase === 'showdown' &&
-              [...winners.entries()].map(([id, amount]) => {
+              flights.map(({ id, amount, from, delay, k: fk }) => {
                 const pos = posOf(id);
-                const delay = game.results?.uncontested ? 0.2 : 1.2;
-                const dx = pos.x - CX;
-                const dy = pos.y - (CY - 108);
+                const dx = pos.x - from.x;
+                const dy = pos.y - from.y;
                 return [
                   ...[1, 2, 3, 4, 5, 6].map((k) => (
                     <motion.div
-                      key={`spark-${game.handNo}-${id}-${k}`}
+                      key={`spark-${game.handNo}-${fk}-${k}`}
                       className="sparkle"
-                      style={{ left: CX, top: CY - 108, width: 14 - k * 1.5, height: 14 - k * 1.5 }}
+                      style={{ left: from.x, top: from.y, width: 14 - k * 1.5, height: 14 - k * 1.5 }}
                       initial={{ x: 0, y: 0, opacity: 0 }}
                       animate={{ x: [0, dx * 0.5 + (k % 2 ? 14 : -14), dx], y: [0, dy * 0.5 - 40, dy], opacity: [0, 1, 0] }}
                       transition={{ duration: 1.1, delay: delay + k * 0.06, ease: 'easeInOut' }}
                     />
                   )),
                   <motion.div
-                    key={`win-${game.handNo}-${id}`}
+                    key={`win-${game.handNo}-${fk}`}
                     className="bet"
-                    style={{ left: CX, top: CY - 108 }}
+                    style={{ left: from.x, top: from.y }}
                     initial={{ x: 0, y: 0, opacity: 1 }}
                     animate={{ x: [0, dx * 0.5, dx], y: [0, dy * 0.5 - 40, dy], scale: [1, 1.15, 0.9], opacity: [1, 1, 1, 0] }}
                     transition={{ duration: 1.1, delay, ease: 'easeInOut' }}
@@ -500,9 +563,8 @@ export function Table({ state, offset, reactions, announce, drama, actions, chat
           <AnimatePresence>
             {resultText && (
               <motion.div className="result-banner" key={game.handNo} initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0 }} transition={{ delay: game.results?.uncontested ? 0 : 0.8 }} style={{ left: CX, top: CY + 96 }}>
-                {resultText.allSniped && <div className="rb-sub">Every hand was sniped. Pot split!</div>}
-                {resultText.lines.map((l) => <div key={l}>{l}</div>)}
-                {resultText.snipedCount > 0 && !resultText.allSniped && <div className="rb-sub">{resultText.snipedCount} hand{resultText.snipedCount > 1 ? 's' : ''} sniped</div>}
+                {resultText.sub && <div className="rb-sub">{resultText.sub}</div>}
+                <div>{resultText.line}</div>
               </motion.div>
             )}
           </AnimatePresence>

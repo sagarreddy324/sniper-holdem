@@ -125,6 +125,7 @@ export default function App() {
           break;
         case 'handEnd': {
           const r = ev.results;
+          setTimeout(() => setAnnounce(null), 1200);
           const me = stateRef.current?.you;
           const wait = stateRef.current?.game.handNo === dramaRef.current?.hand ? dramaRef.current.len : 0;
           if (r.sniped?.length) setTimeout(() => play('shatter'), wait + 350);
