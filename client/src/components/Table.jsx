@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Seat } from './Seat.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { motion, AnimatePresence, useMotionValue, animate } from 'framer-motion';
+import { Seat, hueFor } from './Seat.jsx';
 import { Card } from './Card.jsx';
 import { ChipStack, formatChips } from './Chips.jsx';
 import { ActionBar } from './ActionBar.jsx';
@@ -8,7 +8,93 @@ import { SnipePanel } from './SnipePanel.jsx';
 import { SettingsForm } from './SettingsForm.jsx';
 import { Chat } from './Chat.jsx';
 import { Ledger } from './Ledger.jsx';
-import { isMuted, setMuted } from '../sound.js';
+import { isMuted, setMuted, play, buzz } from '../sound.js';
+import { snipeMatches } from '../../../shared/poker.js';
+
+export { planDrama } from '../../../shared/drama.js';
+
+const RAIL = { desktop: { x: 60, y: 60 }, portrait: { x: 34, y: 40 } };
+
+function cardSpot(pos) {
+  if (pos.side === 'me') return { x: pos.x, y: pos.y - 105 };
+  if (pos.side === 'top') return { x: pos.x + 75, y: pos.y + 100 };
+  if (pos.side === 'left') return { x: pos.x + 85, y: pos.y - 34 };
+  if (pos.side === 'right') return { x: pos.x - 92, y: pos.y - 34 };
+  return { x: pos.x, y: pos.y - 64 };
+}
+
+function rand(seed, k) {
+  const v = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453;
+  return v - Math.floor(v);
+}
+
+function LaserDot({ id, from, center, spread, target, W, H }) {
+  const x = useMotionValue(center.x);
+  const y = useMotionValue(center.y);
+  const seed = hueFor(id) + 1;
+  useEffect(() => {
+    let ax;
+    let ay;
+    if (target) {
+      ax = animate(x, target.x, { duration: 0.3, ease: 'easeIn' });
+      ay = animate(y, target.y, { duration: 0.3, ease: 'easeIn' });
+    } else {
+      const xs = [x.get(), ...[1, 2, 3, 4, 5].map((k) => center.x + (rand(seed, k) - 0.5) * 2 * spread.x), x.get()];
+      const ys = [y.get(), ...[1, 2, 3, 4, 5].map((k) => center.y + (rand(seed, k + 9) - 0.5) * 2 * spread.y), y.get()];
+      ax = animate(x, xs, { duration: 10 + (seed % 4), repeat: Infinity, ease: 'easeInOut' });
+      ay = animate(y, ys, { duration: 10 + (seed % 4), repeat: Infinity, ease: 'easeInOut' });
+    }
+    return () => {
+      ax.stop();
+      ay.stop();
+    };
+  }, [target?.x, target?.y, center.x, center.y, spread.x, spread.y, seed, x, y]);
+  return (
+    <>
+      <svg className="laser-beam" width={W} height={H} viewBox={`0 0 ${W} ${H}`}>
+        <motion.line x1={from.x} y1={from.y} x2={x} y2={y} />
+      </svg>
+      <motion.div className="laser-dot" style={{ x, y }} />
+    </>
+  );
+}
+
+function Confetti({ x, y, seed }) {
+  return (
+    <div className="confetti" style={{ left: x, top: y }}>
+      {Array.from({ length: 34 }).map((_, i) => {
+        const dx = (rand(seed, i) - 0.5) * 360;
+        const up = 90 + rand(seed, i + 50) * 140;
+        return (
+          <motion.div
+            key={i}
+            className={`confetto c${i % 4}`}
+            initial={{ x: 0, y: 0, opacity: 0, rotate: 0 }}
+            animate={{ x: [0, dx * 0.7, dx], y: [0, -up, 160], opacity: [0, 1, 1, 0], rotate: rand(seed, i + 9) * 720 - 360 }}
+            transition={{ duration: 2.2, delay: 1.3 + rand(seed, i + 3) * 0.25, ease: 'easeOut', times: [0, 0.35, 1] }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+function KillFeed({ feed, nameOf }) {
+  return (
+    <div className="kill-feed">
+      <AnimatePresence>
+        {feed.map((k) => (
+          <motion.div key={k.key} className="kf-row" layout initial={{ x: -40, opacity: 0 }} animate={{ x: 0, opacity: 1 }} exit={{ opacity: 0, x: -20 }}>
+            <b style={{ color: `hsl(${hueFor(k.shooter)} 80% 70%)` }}>{nameOf(k.shooter)}</b>
+            <svg viewBox="0 0 40 40" className="kf-icon"><circle cx="20" cy="20" r="13" fill="none" stroke="currentColor" strokeWidth="3" /><path d="M20 2v11M20 27v11M2 20h11M27 20h11" stroke="currentColor" strokeWidth="3" /></svg>
+            {k.shooter === k.victim ? <i>self-snipe</i> : <b style={{ color: `hsl(${hueFor(k.victim)} 80% 70%)` }}>{nameOf(k.victim)}</b>}
+            <span>{k.label}</span>
+          </motion.div>
+        ))}
+      </AnimatePresence>
+    </div>
+  );
+}
 
 const LAYOUTS = {
   desktop: { W: 1200, H: 720, CX: 600, CY: 340, rx: 520, ry: 290 },
@@ -67,7 +153,7 @@ function seatPositions(n, { CX, CY, rx, ry, mode }) {
 
 const lerp = (a, b, t) => a + (b - a) * t;
 
-export function Table({ state, offset, reactions, announce, actions, chatOpen, setChatOpen, unread }) {
+export function Table({ state, offset, reactions, announce, drama, actions, chatOpen, setChatOpen, unread }) {
   const { you, room, game } = state;
   const layout = useLayout();
   const { W, H, CX, CY, scale } = layout;
@@ -90,7 +176,24 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
   const turnId = game.toActId || game.toSnipeId;
   const elapsed = game.turnStarted ? now + offset - game.turnStarted : 0;
   const turnFrac = Math.max(0, 1 - elapsed / (room.settings.turnTime * 1000));
-  const winners = new Map((game.results?.winners || []).map((w) => [w.playerId, w.amount]));
+  const dramaActive = !!drama && drama.hand === game.handNo;
+  const [, force] = useState(0);
+  const holdResults = dramaActive && Date.now() - drama.key < drama.len;
+  const winners = new Map(holdResults ? [] : (game.results?.winners || []).map((w) => [w.playerId, w.amount]));
+  const seatPhase = holdResults && game.phase === 'showdown' ? 'reveal' : game.phase;
+  const allInHand = game.phase === 'showdown' && !holdResults && !game.results?.uncontested && game.players.some((p) => p.inHand && !p.folded && p.allIn);
+
+  useEffect(() => {
+    if (!dramaActive) return undefined;
+    const timers = [];
+    const at = (sec, fn) => timers.push(setTimeout(fn, sec * 1000));
+    const { d, len } = drama;
+    for (const [i, t] of Object.entries(d)) if (Number(i) < 4) at(t, () => play('card'));
+    for (let t = 0.2; t < d[4] + 0.6; t += 0.85) at(t, () => { play('heartbeat'); buzz(20); });
+    at(d[4] + 1.6, () => play('boom'));
+    at(len / 1000, () => force((n) => n + 1));
+    return () => timers.forEach(clearTimeout);
+  }, [drama?.key]);
   const memberById = new Map(room.members.map((m) => [m.id, m]));
 
   const link = `${window.location.origin}/?room=${room.code}`;
@@ -105,11 +208,79 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
   };
 
   const snipesSoFar = game.players.filter((p) => p.snipe).map((p) => p.snipe);
-  const myTurnToSnipe = game.phase === 'sniping' && game.toSnipeId === you;
+  const myTurnToSnipe = game.phase === 'sniping' && game.toSnipeId === you && !holdResults;
+  const nameOf = (id) => game.players.find((p) => p.id === id)?.name || memberById.get(id)?.name || 'Someone';
+
+  const [feed, setFeed] = useState([]);
+  const fedHand = useRef(0);
+  useEffect(() => {
+    if (game.phase !== 'showdown' || holdResults || !game.results || fedHand.current === game.handNo) return;
+    fedHand.current = game.handNo;
+    const kills = [];
+    for (const s of game.players) {
+      if (!s.snipe) continue;
+      for (const v of game.players) {
+        if (v.sniped && v.best && snipeMatches(v.best, s.snipe)) kills.push({ key: `${game.handNo}-${s.id}-${v.id}`, shooter: s.id, victim: v.id, label: v.best.label });
+      }
+    }
+    if (!kills.length) return;
+    setTimeout(() => setFeed((f) => [...f, ...kills].slice(-5)), 900);
+    setTimeout(() => setFeed((f) => f.filter((k) => !kills.includes(k))), 9000);
+  }, [game.phase, game.handNo, holdResults]);
+
+  const tiltRef = useRef(null);
+  useEffect(() => {
+    const el = tiltRef.current;
+    if (!el || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return undefined;
+    let raf = 0;
+    const set = (ry, rx) => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => {
+        el.style.setProperty('--ry', `${ry.toFixed(2)}deg`);
+        el.style.setProperty('--rx', `${rx.toFixed(2)}deg`);
+      });
+    };
+    const onMove = (e) => {
+      if (e.pointerType !== 'mouse') return;
+      set((e.clientX / window.innerWidth - 0.5) * 5, (0.5 - e.clientY / window.innerHeight) * 3);
+    };
+    let base = null;
+    const onTilt = (e) => {
+      if (e.gamma == null || e.beta == null) return;
+      if (!base) base = { g: e.gamma, b: e.beta };
+      const clamp = (v) => Math.max(-1, Math.min(1, v));
+      set(clamp((e.gamma - base.g) / 25) * 5, clamp((base.b - e.beta) / 25) * 4);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('deviceorientation', onTilt);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('deviceorientation', onTilt);
+    };
+  }, []);
+
+  const boxRef = useRef(null);
+  const [lens, setLens] = useState(null);
+  useEffect(() => {
+    if (!myTurnToSnipe || !boxRef.current) {
+      setLens(null);
+      return;
+    }
+    const r = boxRef.current.getBoundingClientRect();
+    setLens({ x: r.left + CX * scale, y: r.top + CY * scale });
+  }, [myTurnToSnipe, CX, CY, scale]);
+
+  const spotOn = (game.phase === 'betting' || game.phase === 'sniping') && turnId && !holdResults;
+  const rail = RAIL[layout.mode === 'portrait' ? 'portrait' : 'desktop'];
+  const spot = turnId ? posOf(turnId) : { x: CX, y: CY };
+  const coneSrc = { x: CX, y: -160 };
+  const coneAng = (Math.atan2(spot.y - coneSrc.y, spot.x - coneSrc.x) * 180) / Math.PI - 90;
+  const coneLen = Math.hypot(spot.y - coneSrc.y, spot.x - coneSrc.x) + 70;
   const busted = me && me.stack === 0 && !(me.inHand && !me.folded && game.phase !== 'showdown');
   const resultText = useMemo(() => {
     const r = game.results;
-    if (!r || game.phase !== 'showdown') return null;
+    if (!r || game.phase !== 'showdown' || holdResults) return null;
     const name = (id) => game.players.find((p) => p.id === id)?.name || 'Someone';
     const ws = r.winners.map((w) => {
       const p = game.players.find((x) => x.id === w.playerId);
@@ -117,7 +288,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
     });
     const allSniped = r.pots?.some((p) => p.allSniped);
     return { lines: ws, allSniped, snipedCount: r.sniped.length };
-  }, [game.results, game.phase, game.players]);
+  }, [game.results, game.phase, game.players, holdResults]);
 
   return (
     <div className={`table-screen mode-${layout.mode}`}>
@@ -141,10 +312,12 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
         </div>
       </header>
 
-      <div className="stage-wrap">
-        <div className="stage-box" style={{ width: W * scale, height: H * scale }}>
+      <div className={`stage-wrap ${lens ? 'scoped' : ''} ${holdResults ? 'drama' : ''}`}>
+        <div className="stage-box" ref={boxRef} style={{ width: W * scale, height: H * scale, transformOrigin: `50% ${CY * scale}px` }}>
         <div className="stage" style={{ width: W, height: H, transform: `scale(${scale})` }}>
+        <div className="stage-3d" ref={tiltRef}>
           <div className="table-shadow" />
+          <div className="table-edge" />
           <div className="table-rail">
             <div className="table-felt">
               <div className="felt-logo">
@@ -155,6 +328,18 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             </div>
           </div>
 
+          <div
+            className={`light-dim ${spotOn ? 'on' : ''}`}
+            style={{ '--sx': `${spot.x - rail.x}px`, '--sy': `${spot.y - rail.y}px` }}
+          />
+          <motion.div
+            className="light-cone"
+            style={{ left: coneSrc.x, top: coneSrc.y }}
+            initial={false}
+            animate={{ rotate: coneAng, height: coneLen, opacity: spotOn ? 1 : 0 }}
+            transition={{ type: 'spring', stiffness: 70, damping: 16, opacity: { duration: 0.4 } }}
+          />
+
           <div className="board" style={{ left: CX, top: CY }}>
             {[0, 1, 2, 3, 4].map((i) => (
               <div className="card-slot" key={i}>
@@ -164,7 +349,8 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
                       key={`${game.handNo}-${game.board[i]}`}
                       code={game.board[i]}
                       size="md"
-                      delay={i < 3 ? i * 0.12 : 0}
+                      delay={dramaActive && drama.d[i] != null ? drama.d[i] : i < 3 ? i * 0.12 : 0}
+                      slow={dramaActive && i === 4 && drama.d[4] != null}
                       from={{ x: -40, y: -160 }}
                       highlight={game.phase === 'showdown' && game.players.some((p) => !p.sniped && winners.has(p.id) && p.best?.cards?.includes(game.board[i]))}
                     />
@@ -196,10 +382,22 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
                   <motion.div
                     className="bet"
                     style={{ left: bx, top: by }}
-                    initial={{ x: pos.x - bx, y: pos.y - by, opacity: 0 }}
-                    animate={{ x: 0, y: 0, opacity: 1 }}
-                    exit={{ x: CX - bx, y: CY - 108 - by, opacity: 0, transition: { duration: 0.45, ease: 'easeIn' } }}
-                    transition={{ type: 'spring', stiffness: 300, damping: 26 }}
+                    initial={{ x: pos.x - bx, y: pos.y - by, opacity: 0, scale: 0.7, rotate: -40 }}
+                    animate={{
+                      x: [pos.x - bx, (pos.x - bx) * 0.45, 0, 0],
+                      y: [pos.y - by, (pos.y - by) * 0.45 - 70, 0, -12, 0],
+                      scale: [0.7, 1.3, 1, 1],
+                      rotate: [-40, -10, 0],
+                      opacity: [0, 1, 1],
+                    }}
+                    exit={{ x: CX - bx, y: CY - 108 - by, opacity: 0, scale: 0.8, transition: { duration: 0.45, ease: 'easeIn' } }}
+                    transition={{
+                      x: { duration: 0.42, times: [0, 0.45, 1, 1], ease: 'easeOut' },
+                      y: { duration: 0.62, times: [0, 0.32, 0.68, 0.84, 1], ease: ['easeOut', 'easeIn', 'easeOut', 'easeIn'] },
+                      scale: { duration: 0.42, times: [0, 0.4, 1, 1] },
+                      rotate: { duration: 0.42 },
+                      opacity: { duration: 0.15 },
+                    }}
                   >
                     <ChipStack amount={p.bet} />
                   </motion.div>
@@ -212,18 +410,31 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             {game.phase === 'showdown' &&
               [...winners.entries()].map(([id, amount]) => {
                 const pos = posOf(id);
-                return (
+                const delay = game.results?.uncontested ? 0.2 : 1.2;
+                const dx = pos.x - CX;
+                const dy = pos.y - (CY - 108);
+                return [
+                  ...[1, 2, 3, 4, 5, 6].map((k) => (
+                    <motion.div
+                      key={`spark-${game.handNo}-${id}-${k}`}
+                      className="sparkle"
+                      style={{ left: CX, top: CY - 108, width: 14 - k * 1.5, height: 14 - k * 1.5 }}
+                      initial={{ x: 0, y: 0, opacity: 0 }}
+                      animate={{ x: [0, dx * 0.5 + (k % 2 ? 14 : -14), dx], y: [0, dy * 0.5 - 40, dy], opacity: [0, 1, 0] }}
+                      transition={{ duration: 1.1, delay: delay + k * 0.06, ease: 'easeInOut' }}
+                    />
+                  )),
                   <motion.div
                     key={`win-${game.handNo}-${id}`}
                     className="bet"
                     style={{ left: CX, top: CY - 108 }}
                     initial={{ x: 0, y: 0, opacity: 1 }}
-                    animate={{ x: pos.x - CX, y: pos.y - (CY - 108), opacity: [1, 1, 0] }}
-                    transition={{ duration: 1.1, delay: game.results?.uncontested ? 0.2 : 1.2, ease: 'easeInOut' }}
+                    animate={{ x: [0, dx * 0.5, dx], y: [0, dy * 0.5 - 40, dy], scale: [1, 1.15, 0.9], opacity: [1, 1, 1, 0] }}
+                    transition={{ duration: 1.1, delay, ease: 'easeInOut' }}
                   >
                     <ChipStack amount={amount} label={false} />
-                  </motion.div>
-                );
+                  </motion.div>,
+                ];
               })}
           </AnimatePresence>
 
@@ -234,7 +445,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
               isMe={p.id === you}
               pos={posOf(p.id)}
               side={posOf(p.id).side}
-              phase={game.phase}
+              phase={seatPhase}
               isTurn={game.toActId === p.id}
               isSnipeTurn={game.toSnipeId === p.id}
               turnFrac={turnId === p.id ? turnFrac : null}
@@ -248,8 +459,37 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             />
           ))}
 
+          {(game.phase === 'sniping' || game.phase === 'showdown') && !holdResults &&
+            game.players.filter((p) => p.snipe).map((p) => {
+              const victim = game.phase === 'showdown' ? game.players.find((v) => v.sniped && v.best && snipeMatches(v.best, p.snipe)) : null;
+              const missed = game.phase === 'showdown' && !victim;
+              return (
+                <motion.div
+                  key={`laser-${game.handNo}-${p.id}`}
+                  className="laser"
+                  style={{ '--h': hueFor(p.id) }}
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: missed ? 0 : victim ? [1, 1, 0] : 1 }}
+                  transition={victim ? { duration: 3.2, times: [0, 0.8, 1] } : { duration: 0.5 }}
+                >
+                  <LaserDot
+                    id={p.id}
+                    W={W}
+                    H={H}
+                    from={posOf(p.id)}
+                    center={{ x: CX, y: CY }}
+                    spread={{ x: layout.rx * 0.5, y: layout.ry * 0.28 }}
+                    target={victim ? cardSpot(posOf(victim.id)) : null}
+                  />
+                </motion.div>
+              );
+            })}
+
+          {allInHand &&
+            [...winners.keys()].map((id) => <Confetti key={`cf-${game.handNo}-${id}`} x={posOf(id).x} y={posOf(id).y} seed={game.handNo + hueFor(id)} />)}
+
           <AnimatePresence>
-            {game.phase === 'sniping' && (
+            {game.phase === 'sniping' && !holdResults && (
               <motion.div className="phase-banner" initial={{ opacity: 0, scale: 1.6 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0 }} style={{ left: CX, top: CY + 92 }}>
                 <span className="pb-scope">⌖</span> SNIPE PHASE
                 <small>{game.players.find((p) => p.id === game.toSnipeId)?.name} is aiming…</small>
@@ -303,8 +543,34 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             </motion.div>
           )}
         </div>
+        </div>
       </div>
       </div>
+
+      <KillFeed feed={feed} nameOf={nameOf} />
+
+      <AnimatePresence>
+        {lens && (
+          <motion.div className="scope-view" key="scope" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35 }}>
+            <div className="scope-lens" style={{ left: lens.x, top: lens.y }}>
+              <svg viewBox="-100 -100 200 200" className="scope-reticle">
+                <circle r="99" fill="none" stroke="#000" strokeWidth="3" />
+                <path d="M-100 0H-14M14 0H100M0 -100V-14M0 14V100" stroke="#ff3b4e" strokeWidth="1.2" />
+                <path d="M-100 0H-60M60 0H100M0 -100V-60M0 60V100" stroke="#111" strokeWidth="4" />
+                {[-48, -36, -24, 24, 36, 48].map((v) => (
+                  <g key={v}><path d={`M${v} -3V3`} stroke="#ff3b4e" strokeWidth="1" /><path d={`M-3 ${v}H3`} stroke="#ff3b4e" strokeWidth="1" /></g>
+                ))}
+                <circle r="2.2" fill="#ff3b4e" />
+                <circle r="30" fill="none" stroke="#ff3b4e" strokeOpacity="0.35" strokeWidth="0.8" />
+              </svg>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {holdResults && <motion.div key="drama" className="drama-vignette" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} />}
+      </AnimatePresence>
 
       <div className="bottom-left">
         {me && room.started && (
@@ -318,7 +584,7 @@ export function Table({ state, offset, reactions, announce, actions, chatOpen, s
             )}
           </>
         )}
-        {me?.myBest && game.phase !== 'showdown' && !me.folded && <span className="pill hand-pill">{me.myBest}</span>}
+        {me?.myBest && game.phase !== 'showdown' && !me.folded && !holdResults && <span className="pill hand-pill">{me.myBest}</span>}
       </div>
 
       <AnimatePresence>

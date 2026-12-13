@@ -3,8 +3,10 @@ import { createServer } from 'node:http';
 import { Server } from 'socket.io';
 import { customAlphabet } from 'nanoid';
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Game } from './game.js';
+import { planDrama } from '../shared/drama.js';
 import { createStats, recordBuyIn, resetBuyIn, recordLeave, recordHand, statsView } from './stats.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -53,6 +55,11 @@ function cleanName(n) {
   return name || 'Player';
 }
 
+const AVATAR_COUNT = 12;
+function cleanAvatar(a) {
+  return Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT ? a : null;
+}
+
 function createRoom(hostId, settings) {
   let code;
   do code = makeCode(); while (rooms.has(code));
@@ -68,6 +75,7 @@ function createRoom(hostId, settings) {
     stats: createStats(),
   };
   room.game = new Game({ ...room.settings }, {
+    holdRunout: true,
     onEvent: (ev) => {
       if (ev.type === 'handEnd') recordHand(room.stats, room.game, ev.results);
       io.to(code).emit('event', ev);
@@ -124,6 +132,11 @@ function schedule(room) {
       }
       update(room);
     }, ms);
+  } else if (g.phase === 'runout') {
+    room.timers.next = setTimeout(() => {
+      g.finishRunout();
+      update(room);
+    }, planDrama(g.runoutFrom ?? 0).len);
   } else if (g.phase === 'showdown') {
     room.timers.next = setTimeout(() => {
       applyPendingSettings(room);
@@ -165,7 +178,7 @@ io.on('connection', (socket) => {
   const fail = (ack, error) => typeof ack === 'function' && ack({ error });
   const ok = (ack, data = {}) => typeof ack === 'function' && ack({ ok: true, ...data });
 
-  function attach(r, playerId, name) {
+  function attach(r, playerId, name, avatar) {
     let m = r.members.get(playerId);
     if (!m) {
       if (r.members.size >= MAX_PLAYERS) return 'Room is full';
@@ -181,6 +194,8 @@ io.on('connection', (socket) => {
     }
     m.sockets.add(socket.id);
     const p = r.game.player(playerId);
+    if (avatar !== undefined) m.avatar = cleanAvatar(avatar);
+    if (p) p.avatar = m.avatar ?? null;
     if (p) p.timeouts = 0;
     room = r;
     me = m;
@@ -188,19 +203,22 @@ io.on('connection', (socket) => {
     return null;
   }
 
-  socket.on('create', ({ playerId, name, settings } = {}, ack) => {
+  socket.on('create', ({ playerId, name, settings, avatar } = {}, ack) => {
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
     const r = createRoom(playerId, settings);
-    attach(r, playerId, cleanName(name));
+    attach(r, playerId, cleanName(name), avatar);
     ok(ack, { code: r.code });
+    if (process.env.AUTO_BOTS) {
+      spawn(process.execPath, [path.join(__dirname, '../scripts/bots.js'), r.code, process.env.AUTO_BOTS, `http://localhost:${PORT}`], { stdio: 'ignore' });
+    }
     update(r);
   });
 
-  socket.on('join', ({ code, playerId, name } = {}, ack) => {
+  socket.on('join', ({ code, playerId, name, avatar } = {}, ack) => {
     const r = rooms.get(String(code || '').toUpperCase().trim());
     if (!r) return fail(ack, 'Room not found');
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
-    const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player');
+    const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player', avatar);
     if (err) return fail(ack, err);
     ok(ack, { code: r.code });
     update(r);

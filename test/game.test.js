@@ -105,6 +105,20 @@ describe('game flow', () => {
     expect(g.seats[2].stack).toBe(700);
   });
 
+  it('holds an all-in runout before sniping when asked', () => {
+    const g = new Game({ ...settings }, { holdRunout: true });
+    ['p0', 'p1'].forEach((id) => g.addPlayer(id, id, 1000));
+    g.startHand();
+    g.act(g.seats[g.toAct].id, { type: 'allin' });
+    g.act(g.seats[g.toAct].id, { type: 'call' });
+    expect(g.phase).toBe('runout');
+    expect(g.board).toHaveLength(5);
+    expect(g.runoutFrom).toBe(0);
+    expect(g.snipe('p0', null).error).toBeTruthy();
+    g.finishRunout();
+    expect(g.phase).toBe('sniping');
+  });
+
   it('conserves chips over many random hands', () => {
     let seed = 42;
     const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
