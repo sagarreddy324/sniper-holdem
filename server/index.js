@@ -20,6 +20,17 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
+const clientIp = (headers, fallback) => String(headers['x-forwarded-for'] || fallback || '').split(',')[0].trim();
+const visitLog = (event, headers, fallbackIp, extra = '') =>
+  console.log(`[visit] ${event} ip=${clientIp(headers, fallbackIp)}${extra} ua="${String(headers['user-agent'] || '').slice(0, 160)}"`);
+
+app.use((req, _res, next) => {
+  if (req.method === 'GET' && req.path !== '/health' && !path.extname(req.path) && !req.path.startsWith('/socket.io')) {
+    visitLog('page', req.headers, req.socket.remoteAddress, ` host=${req.hostname} url=${req.originalUrl.slice(0, 80)}`);
+  }
+  next();
+});
+
 const REDIRECT_TO = process.env.REDIRECT_TO?.replace(/\/$/, '');
 if (REDIRECT_TO) {
   app.use((req, res, next) => (req.path === '/health' ? next() : res.redirect(301, REDIRECT_TO + req.originalUrl)));
@@ -179,6 +190,7 @@ function addChat(room, entry) {
 io.on('connection', (socket) => {
   let room = null;
   let me = null;
+  const logSocket = (event, extra) => visitLog(event, socket.handshake.headers, socket.handshake.address, extra);
 
   const fail = (ack, error) => typeof ack === 'function' && ack({ error });
   const ok = (ack, data = {}) => typeof ack === 'function' && ack({ ok: true, ...data });
@@ -212,6 +224,7 @@ io.on('connection', (socket) => {
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
     const r = createRoom(playerId, settings);
     attach(r, playerId, cleanName(name), avatar);
+    logSocket('create', ` room=${r.code} name="${me.name}"`);
     ok(ack, { code: r.code });
     if (process.env.AUTO_BOTS) {
       spawn(process.execPath, [path.join(__dirname, '../scripts/bots.js'), r.code, process.env.AUTO_BOTS, `http://localhost:${PORT}`], { stdio: 'ignore' });
@@ -223,8 +236,10 @@ io.on('connection', (socket) => {
     const r = rooms.get(String(code || '').toUpperCase().trim());
     if (!r) return fail(ack, 'Room not found');
     if (typeof playerId !== 'string' || playerId.length < 8) return fail(ack, 'Bad player id');
+    const isNew = !r.members.has(playerId);
     const err = attach(r, playerId, name ? cleanName(name) : r.members.get(playerId)?.name || 'Player', avatar);
     if (err) return fail(ack, err);
+    logSocket(isNew ? 'join' : 'rejoin', ` room=${r.code} name="${me.name}" players=${r.members.size}`);
     ok(ack, { code: r.code });
     update(r);
   });
@@ -241,6 +256,7 @@ io.on('connection', (socket) => {
   socket.on('start', guard(() => {
     if (room.hostId !== me.id) return { error: 'Only the host can start' };
     if (!room.game.canStartHand()) return { error: 'Need at least 2 players with chips' };
+    if (!room.started) logSocket('start', ` room=${room.code} players=${room.members.size}`);
     room.started = true;
     if (room.game.phase === 'waiting') room.game.startHand();
   }));
