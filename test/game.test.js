@@ -119,6 +119,22 @@ describe('game flow', () => {
     expect(g.phase).toBe('sniping');
   });
 
+  it('awards the pot when all-in players leave during a held runout', () => {
+    const g = new Game({ ...settings }, { holdRunout: true });
+    ['p0', 'p1', 'p2'].forEach((id) => g.addPlayer(id, id, 1000));
+    g.startHand();
+    const first = g.seats[g.toAct].id;
+    g.act(first, { type: 'fold' });
+    g.act(g.seats[g.toAct].id, { type: 'allin' });
+    g.act(g.seats[g.toAct].id, { type: 'call' });
+    expect(g.phase).toBe('runout');
+    const [a, b] = g.seats.filter((p) => p.id !== first);
+    g.removePlayer(a.id);
+    expect(g.phase).toBe('showdown');
+    expect(b.stack).toBe(3000 - g.seats.find((p) => p.id === first).stack - a.stack);
+    expect(total(g)).toBe(3000);
+  });
+
   it('conserves chips over many random hands', () => {
     let seed = 42;
     const rng = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);

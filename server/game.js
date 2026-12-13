@@ -222,6 +222,9 @@ export class Game {
       if (this.seats[this.toSnipe] === p || this.activePlayers().length <= 1) this.advanceSnipe();
     } else if (this.phase === 'betting') {
       if (wasTurn || this.activePlayers().length <= 1) this.afterAction();
+    } else if (this.phase === 'runout') {
+      const active = this.activePlayers();
+      if (active.length === 1) this.winUncontested(active[0]);
     }
   }
 
