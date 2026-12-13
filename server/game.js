@@ -1,10 +1,11 @@
+import { randomInt } from 'node:crypto';
 import { newDeck, bestHand, compareHands, isValidSnipe, snipeMatches, snipeLabel } from '../shared/poker.js';
 
 const STREETS = ['preflop', 'flop', 'turn', 'river'];
 
-function shuffle(arr, rng = Math.random) {
+function shuffle(arr, rng) {
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(rng() * (i + 1));
+    const j = rng ? Math.floor(rng() * (i + 1)) : randomInt(i + 1);
     [arr[i], arr[j]] = [arr[j], arr[i]];
   }
   return arr;
@@ -13,7 +14,7 @@ function shuffle(arr, rng = Math.random) {
 export class Game {
   constructor(settings, { rng, onEvent } = {}) {
     this.settings = settings;
-    this.rng = rng || Math.random;
+    this.rng = rng;
     this.onEvent = onEvent || (() => {});
     this.seats = []; // { id, name, stack, ... }
     this.dealer = -1;
