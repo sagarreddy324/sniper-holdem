@@ -20,6 +20,11 @@ const app = express();
 const server = createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 
+const REDIRECT_TO = process.env.REDIRECT_TO?.replace(/\/$/, '');
+if (REDIRECT_TO) {
+  app.use((req, res, next) => (req.path === '/health' ? next() : res.redirect(301, REDIRECT_TO + req.originalUrl)));
+}
+
 const dist = path.join(__dirname, '..', 'client', 'dist');
 app.use(express.static(dist, {
   setHeaders: (res, file) => { if (file.endsWith('.html')) res.setHeader('Cache-Control', 'no-cache'); },
