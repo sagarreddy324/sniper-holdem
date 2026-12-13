@@ -74,6 +74,12 @@ function cleanAvatar(a) {
   return Number.isInteger(a) && a >= 0 && a < AVATAR_COUNT ? a : null;
 }
 
+function removeMember(r, id) {
+  const m = r.members.get(id);
+  if (m?.photo) r.photos.delete(m.photo.token);
+  r.members.delete(id);
+}
+
 function setPhoto(r, m, photo) {
   if (typeof photo !== 'string' || photo.length > PHOTO_MAX) return null;
   if (m.photo && m.photo.src === photo) return m.avatar;
@@ -324,7 +330,7 @@ io.on('connection', (socket) => {
     const m = room.members.get(playerId);
     if (!m) return { error: 'No such player' };
     for (const sid of m.sockets) io.to(sid).emit('kicked');
-    room.members.delete(playerId);
+    removeMember(room, playerId);
     recordLeave(room.stats, playerId, room.game.player(playerId)?.stack ?? 0);
     room.game.removePlayer(playerId);
     addChat(room, { system: true, text: `${m.name} was removed by the host` });
@@ -349,7 +355,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('leave', guard(() => {
-    room.members.delete(me.id);
+    removeMember(room, me.id);
     recordLeave(room.stats, me.id, room.game.player(me.id)?.stack ?? 0);
     room.game.removePlayer(me.id);
     addChat(room, { system: true, text: `${me.name} left` });
